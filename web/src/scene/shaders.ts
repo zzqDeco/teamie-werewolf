@@ -1,0 +1,395 @@
+import * as THREE from "three";
+
+/**
+ * Drifting low-altitude FBM arcane mist around the obsidian roundtable.
+ */
+export function createMistMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0x6d58c4) },
+      uOpacity: { value: 0.24 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = rot * p * 2.05;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec2 centered = vUv * 2.0 - 1.0;
+        float dist = length(centered);
+        float radialMask = smoothstep(1.0, 0.22, dist) * smoothstep(0.08, 0.42, dist);
+
+        vec2 p = centered * 2.4;
+        float q = fbm(p + vec2(uTime * 0.06, -uTime * 0.04));
+        float f = fbm(p + vec2(q * 1.4, uTime * 0.05));
+        float wisps = smoothstep(0.32, 0.82, f);
+
+        float alpha = wisps * radialMask * uOpacity;
+        if (alpha < 0.002) discard;
+        gl_FragColor = vec4(uColor * (0.75 + 0.55 * f), alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Soft cathedral volumetric spotlight cone illuminating the active speaker.
+ */
+export function createVolumetricBeamMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0xf3d48c) },
+      uOpacity: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz;
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+
+      void main() {
+        vec3 V = normalize(vViewPos);
+        float edge = pow(abs(dot(normalize(vNormalView), V)), 1.65);
+        float verticalFade = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
+        float rays = 0.82 + 0.18 * sin(vUv.x * 37.699 + uTime * 1.4);
+        float alpha = edge * verticalFade * rays * uOpacity;
+        if (alpha < 0.002) discard;
+        gl_FragColor = vec4(uColor * 1.35, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Flowing arcane energy ribbon along the 3D Bezier tube connecting center relic to aimed seat.
+ */
+export function createAimArcMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0xe54d5f) },
+      uOpacity: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+
+      void main() {
+        float pulse = 0.55 + 0.45 * sin(vUv.x * 26.0 - uTime * 8.5);
+        float sparkle = pow(max(0.0, sin(vUv.x * 12.0 - uTime * 5.2)), 6.0);
+        float endsFade = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+        float energy = (0.85 + 0.9 * pulse + 1.25 * sparkle);
+        float alpha = endsFade * uOpacity * (0.45 + 0.55 * pulse);
+        if (alpha < 0.002) discard;
+        gl_FragColor = vec4(uColor * energy, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Precision luminous countdown ring embedded around the central relic core.
+ */
+export function createCountdownArcMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uProgress: { value: 1.0 },
+      uColor: { value: new THREE.Color(0xf0d590) },
+      uOpacity: { value: 0.95 },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uProgress;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec2 vUv;
+
+      const float PI = 3.14159265359;
+      const float TWO_PI = 6.28318530718;
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        float ringMask = smoothstep(0.82, 0.855, r) * smoothstep(0.99, 0.955, r);
+        if (ringMask < 0.005) discard;
+
+        // Clockwise from 12 o'clock (-Y in local plane UV)
+        float angle = atan(p.x, p.y);
+        float normAngle = fract(angle / TWO_PI);
+
+        float trackAlpha = 0.16;
+        float isFilled = step(normAngle, uProgress);
+        float tipDist = abs(normAngle - uProgress);
+        float tipGlow = exp(-tipDist * 42.0) * step(0.01, uProgress);
+
+        float shimmer = 0.92 + 0.08 * sin(uTime * 3.0 + normAngle * 18.0);
+        vec3 col = uColor * (isFilled * 1.45 * shimmer + tipGlow * 1.7 + trackAlpha * 0.55);
+        float alpha = ringMask * uOpacity * max(trackAlpha, isFilled * 0.95 + tipGlow);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Flickering physical ritual candle flame shader (HDR emissive to catch UnrealBloomPass).
+ */
+export function createFlameMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uSeed: { value: 0 },
+      uInnerColor: { value: new THREE.Color(0xfff6d4) },
+      uOuterColor: { value: new THREE.Color(0xff9c3b) },
+      uIntensity: { value: 1.0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uSeed;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        float tip = smoothstep(0.0, 1.0, uv.y);
+        float swayX = sin(uTime * 6.8 + uSeed * 11.3 + uv.y * 4.0) * 0.024 * tip;
+        float swayZ = cos(uTime * 5.3 + uSeed * 7.7 + uv.y * 3.5) * 0.018 * tip;
+        float stretch = 1.0 + 0.08 * sin(uTime * 9.5 + uSeed * 5.1);
+        pos.x += swayX;
+        pos.z += swayZ;
+        pos.y *= stretch;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uInnerColor;
+      uniform vec3 uOuterColor;
+      uniform float uIntensity;
+      varying vec2 vUv;
+
+      void main() {
+        vec2 c = vec2(vUv.x - 0.5, vUv.y);
+        float tearWidth = mix(0.46, 0.04, pow(vUv.y, 1.25));
+        float dist = abs(c.x) / max(tearWidth, 0.01);
+        float body = smoothstep(1.0, 0.15, dist) * smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+        float core = smoothstep(0.55, 0.0, dist) * smoothstep(0.08, 0.35, vUv.y) * smoothstep(0.75, 0.25, vUv.y);
+        vec3 col = mix(uOuterColor * 1.45, uInnerColor * 2.15, core) * uIntensity;
+        float alpha = body * uIntensity;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Post-processing cinematic vignette + ultra-subtle film grain so the 3D scene
+ * melts effortlessly into the obsidian UI frame with zero harsh borders.
+ */
+export const CinematicFinishShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uTime: { value: 0 },
+    uVignetteStrength: { value: 0.42 },
+    uGrainAmount: { value: 0.018 },
+    uEdgeTint: { value: new THREE.Color(0x0a090f) },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uVignetteStrength;
+    uniform float uGrainAmount;
+    uniform vec3 uEdgeTint;
+    varying vec2 vUv;
+
+    float rand(vec2 co) {
+      return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453);
+    }
+
+    void main() {
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec2 centered = vUv * 2.0 - 1.0;
+      float distSq = dot(centered, centered);
+      float vig = smoothstep(0.45, 1.85, distSq) * uVignetteStrength;
+
+      vec3 color = mix(base.rgb, uEdgeTint, vig);
+      float grain = (rand(vUv * 512.0 + fract(uTime)) - 0.5) * uGrainAmount;
+      color += grain;
+
+      gl_FragColor = vec4(max(color, 0.0), base.a);
+    }
+  `,
+};
+
+/**
+ * Interactive 3D Foil-Stamped Tarot Shader for the full-scale card inspection modal.
+ * Extracts warm gold linework directly from the engraved artwork and adds physical
+ * view-dependent metallic foil sheen + diagonal specular sweep as the card tilts.
+ */
+export function createFoilTarotMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: texture },
+      uTime: { value: 0 },
+      uTilt: { value: new THREE.Vector2(0, 0) },
+      uFoilColor: { value: new THREE.Color(0xffe19c) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz;
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uTime;
+      uniform vec2 uTilt;
+      uniform vec3 uFoilColor;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+
+      void main() {
+        vec4 tex = texture2D(uMap, vUv);
+        // Decode sRGB artwork to linear space so specular foil highlights tone-map organically via ACES
+        vec3 albedo = pow(max(tex.rgb, vec3(0.0)), vec3(2.2));
+
+        // Detect engraved antique gold-leaf pixels via perceptual luminance + warm R>B chroma affinity
+        float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+        float warmth = clamp((tex.r - tex.b) * 2.2, 0.0, 1.0);
+        float foilMask = smoothstep(0.28, 0.68, luma) * (0.45 + 0.55 * warmth);
+
+        // Border filigree catch (always slightly metallic near embossed outer frame)
+        vec2 edgeDist = min(vUv, 1.0 - vUv);
+        float borderBand = 1.0 - smoothstep(0.02, 0.085, min(edgeDist.x, edgeDist.y));
+        foilMask = clamp(max(foilMask, borderBand * smoothstep(0.18, 0.45, luma)), 0.0, 1.0);
+
+        vec3 N = normalize(vNormalView);
+        vec3 V = normalize(vViewPos);
+
+        // Two studio lights + interactive tilt-responsive specular band
+        vec3 L1 = normalize(vec3(0.55 + uTilt.x * 1.4, 0.65 - uTilt.y * 1.3, 1.1));
+        vec3 H1 = normalize(L1 + V);
+        float spec1 = pow(max(dot(N, H1), 0.0), 26.0);
+
+        vec3 L2 = normalize(vec3(-0.75 - uTilt.x * 0.9, -0.35 + uTilt.y * 0.8, 0.9));
+        vec3 H2 = normalize(L2 + V);
+        float spec2 = pow(max(dot(N, H2), 0.0), 18.0);
+
+        // Diagonal anisotropic gold-leaf shimmer band moving with card tilt
+        float diagCoord = (vUv.x * 0.85 + vUv.y * 0.55) - (uTilt.x * 0.55 - uTilt.y * 0.42) - sin(uTime * 0.55) * 0.08;
+        float sweep = exp(-pow((diagCoord - 0.68) * 5.2, 2.0));
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+
+        // Velvet matte dark parchment base + luminous stamped metallic gold leaf
+        float diffuse = 0.82 + 0.28 * max(dot(N, L1), 0.0);
+        vec3 lit = albedo * diffuse;
+        vec3 linearFoil = pow(uFoilColor, vec3(2.2));
+        vec3 foilGlint = linearFoil * foilMask * (spec1 * 1.65 + spec2 * 0.7 + sweep * 0.85);
+        vec3 rim = linearFoil * fresnel * (0.22 + 0.55 * foilMask);
+
+        gl_FragColor = vec4(lit + foilGlint + rim, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}

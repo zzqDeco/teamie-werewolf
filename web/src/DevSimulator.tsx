@@ -60,6 +60,15 @@ export function DevSimulator() {
         }
         const json = (await res.json()) as DevTokensResponse;
         setData(json);
+        if (quickAction && typeof BroadcastChannel !== "undefined") {
+          try {
+            const ch = new BroadcastChannel("teamie-werewolf-dev-sync");
+            ch.postMessage({ type: "refresh" });
+            ch.close();
+          } catch {
+            // Ignore restricted broadcast channels
+          }
+        }
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : "加载联调台失败");
       }
@@ -269,7 +278,7 @@ export function DevSimulator() {
                   iframeRefs.current[p.slot] = el;
                 }}
                 title={`模拟抽屉 ${p.displayName}`}
-                src="/"
+                src={`/?sim=1&slot=${p.slot}`}
                 sandbox="allow-scripts allow-forms allow-same-origin"
                 className="dev-iframe"
                 onLoad={() => sendInitToSlot(p.slot, data)}

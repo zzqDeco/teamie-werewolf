@@ -216,7 +216,7 @@ input:focus-visible {
     var(--bg-page);
 }
 
-/* 1. Classical Header */
+/* 1. Classical Header (Frosted Obsidian Glass) */
 .ww-topbar {
   flex-shrink: 0;
   padding: 10px clamp(12px, 3.8cqi, 24px);
@@ -224,9 +224,70 @@ input:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: rgba(14, 13, 20, 0.92);
+  background: rgba(12, 11, 19, 0.84);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
   border-bottom: 1px solid var(--line-faint);
-  z-index: 10;
+  box-shadow: inset 0 -1px 0 rgba(240, 213, 144, 0.05);
+  z-index: 20;
+}
+
+.ww-topbar-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ww-quality-btn {
+  appearance: none;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-faint);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.ww-quality-btn:hover:not(:disabled) {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-soft);
+}
+
+.ww-quality-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ww-quality-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--text-faint);
+}
+
+.ww-quality-btn.mode-ultra {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+}
+
+.ww-quality-btn.mode-ultra .ww-quality-dot {
+  background: var(--gold-bright);
+  box-shadow: 0 0 8px rgba(240, 213, 144, 0.85);
+}
+
+.ww-quality-btn.mode-balanced .ww-quality-dot {
+  background: var(--emerald);
+  box-shadow: 0 0 6px rgba(98, 196, 140, 0.7);
 }
 
 .ww-phase-heading {
@@ -260,7 +321,16 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
-/* 2. Fluid Adaptive Stage: Single-Column (<660px) -> Two-Column Tabletop (>=660px) */
+/* 2. Plan A Fluid Workspace: Stacked (<660px) -> Full-Bleed 3D Sanctum + Glass HUD Rail (>=660px) */
+.ww-workspace {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
 .ww-stage {
   flex: 1;
   min-height: 0;
@@ -271,29 +341,46 @@ input:focus-visible {
   gap: clamp(11px, 3cqi, 16px);
 }
 
-.ww-stage > * {
+.ww-stage > *,
+.ww-hud-column > * {
   flex-shrink: 0;
+}
+
+/* In stacked & 2D grid modes, .ww-hud-column flattens into parent flex/grid so board stays mounted */
+.ww-hud-column {
+  display: contents;
 }
 
 .ww-hero-region {
   container: ww-hero / inline-size;
   grid-area: hero;
+  order: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
+.ww-rule-top {
+  order: 2;
+}
+
 .ww-board-region {
   container: ww-board / inline-size;
   grid-area: board;
+  order: 3;
   min-width: 0;
   width: 100%;
+}
+
+.ww-rule-bottom {
+  order: 4;
 }
 
 .ww-command-region {
   container: ww-cmd / inline-size;
   grid-area: command;
+  order: 5;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -318,8 +405,20 @@ input:focus-visible {
   background: linear-gradient(90deg, transparent, rgba(212, 175, 99, 0.26), transparent);
 }
 
+/* Stacked 3D Theater edge-to-edge full bleed */
+.ww-shell.is-3d .ww-rule-top,
+.ww-shell.is-3d .ww-rule-bottom {
+  display: none;
+}
+
+.ww-shell.is-3d:not(.is-3d-panoramic) .ww-board-region {
+  width: calc(100% + clamp(12px, 4cqi, 24px) * 2);
+  margin-inline: calc(clamp(12px, 4cqi, 24px) * -1);
+}
+
+/* 2D Panoramic Mode (>=660px): Classic 2-Column Tabletop Grid */
 @container ww-pane (min-width: 660px) {
-  .ww-stage {
+  .ww-shell:not(.is-3d) .ww-stage {
     display: grid;
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
     grid-template-rows: auto 1fr;
@@ -332,24 +431,74 @@ input:focus-visible {
   }
 
   .ww-stage > .ww-narrow-only,
+  .ww-hud-column > .ww-narrow-only,
   .ww-filigree-rule.ww-narrow-only {
     display: none;
   }
 
-  .ww-board-region {
+  .ww-shell:not(.is-3d) .ww-board-region {
     padding-right: clamp(6px, 1.8cqi, 14px);
     border-right: 1px solid var(--line-faint);
   }
 
-  .ww-hero-region {
+  .ww-shell:not(.is-3d) .ww-hero-region {
     padding-bottom: 14px;
     border-bottom: 1px solid var(--line-faint);
+  }
+
+  /* Plan A Panoramic 3D Sanctum (>=660px): Full-Bleed 3D Stage + Floating Frosted Obsidian Glass HUD Rail */
+  .ww-shell.is-3d .ww-stage {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .ww-shell.is-3d .ww-board-region {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .ww-shell.is-3d .ww-hud-column {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+    z-index: 6;
+    width: clamp(278px, 41%, 415px);
+    margin-left: auto;
+    height: 100%;
+    overflow-y: auto;
+    padding: 14px 18px 20px 8px;
+    pointer-events: auto;
+  }
+
+  .ww-shell.is-3d .ww-hero-region,
+  .ww-shell.is-3d .ww-command-region {
+    order: 0;
+    background: linear-gradient(165deg, rgba(17, 15, 28, 0.78) 0%, rgba(10, 9, 17, 0.72) 100%);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgba(212, 175, 99, 0.24);
+    border-radius: 13px;
+    padding: 13px 14px;
+    box-shadow:
+      0 14px 36px rgba(0, 0, 0, 0.48),
+      inset 0 1px 0 rgba(240, 213, 144, 0.14);
   }
 }
 
 @media (min-height: 700px) {
   @container ww-pane (min-width: 660px) {
-    .ww-board-region {
+    .ww-shell:not(.is-3d) .ww-board-region {
       position: sticky;
       top: 0;
     }
@@ -552,22 +701,63 @@ input:focus-visible {
 }
 
 /* ==========================================================================
-   Full-Size 3D Tarot Inspection Modal
+   Full-Size Interactive 3D Foil-Stamped Tarot Inspection Modal
    ========================================================================== */
 
 .ww-tarot-modal {
   position: absolute;
   inset: 0;
   z-index: 50;
-  background: rgba(8, 7, 13, 0.86);
-  backdrop-filter: blur(6px);
+  background:
+    radial-gradient(85% 65% at 50% 45%, rgba(36, 28, 52, 0.72) 0%, rgba(7, 6, 12, 0.94) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 22px;
-  gap: 14px;
+  padding: 20px;
+  gap: 10px;
   text-align: center;
+}
+
+.ww-tarot3d-stage {
+  width: min(360px, 86cqi, 56vh);
+  height: min(420px, 98cqi, 60vh);
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ww-tarot3d-stage:active {
+  cursor: grabbing;
+}
+
+.ww-tarot3d-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ww-modal-card-title {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--gold-bright);
+}
+
+.ww-modal-card-motto {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  max-width: 280px;
+}
+
+.ww-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .ww-modal-card-frame {
@@ -585,6 +775,260 @@ input:focus-visible {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* ==========================================================================
+   Three.js 3D Arcane Sanctum Theater & Projected Crisp HUD Overlays
+   ========================================================================== */
+
+.ww-3d-fallback-wrap {
+  width: 100%;
+  padding-inline: clamp(12px, 4cqi, 24px);
+}
+
+.ww-3d-theater {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  user-select: none;
+}
+
+.ww-3d-theater.is-stacked {
+  height: clamp(290px, 86cqi, 420px);
+  border-top: 1px solid rgba(212, 175, 99, 0.14);
+  border-bottom: 1px solid rgba(212, 175, 99, 0.14);
+}
+
+.ww-3d-theater.is-panoramic {
+  height: 100%;
+}
+
+.ww-3d-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.ww-3d-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+.ww-3d-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+
+/* Central Relic Countdown & Phase Floating Pill */
+.ww-3d-core-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3.5px 10px;
+  border-radius: 999px;
+  background: rgba(11, 10, 18, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(212, 175, 99, 0.36);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.ww-3d-core-pill.is-urgent {
+  border-color: rgba(224, 83, 99, 0.72);
+  background: rgba(34, 12, 18, 0.86);
+}
+
+.ww-3d-core-pill.is-urgent .ww-core-icon,
+.ww-3d-core-pill.is-urgent .ww-3d-core-clock {
+  color: #ff8593;
+}
+
+.ww-3d-core-clock {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.ww-3d-core-cue {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  padding-left: 4px;
+  border-left: 1px solid rgba(212, 175, 99, 0.22);
+}
+
+/* Projected Crisp 3D Seat Nameplate Pills */
+.ww-3d-seat-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  appearance: none;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 7px 2.5px 3px;
+  border-radius: 999px;
+  background: rgba(12, 11, 20, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(212, 175, 99, 0.36);
+  color: var(--text-main);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.58);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  will-change: transform;
+  white-space: nowrap;
+}
+
+.ww-3d-seat-pill.can-select {
+  cursor: pointer;
+}
+
+.ww-3d-seat-pill.can-select:hover,
+.ww-3d-seat-pill.is-hovered {
+  border-color: var(--gold-bright);
+  background: rgba(24, 20, 36, 0.92);
+  box-shadow: 0 0 0 1.5px rgba(240, 213, 144, 0.3), 0 6px 18px rgba(0, 0, 0, 0.65);
+}
+
+.ww-3d-seat-pill.is-me {
+  border-color: rgba(240, 213, 144, 0.65);
+}
+
+.ww-3d-seat-pill.is-speaking {
+  border-color: var(--gold-bright);
+  background: rgba(34, 27, 18, 0.9);
+  box-shadow: 0 0 16px rgba(240, 213, 144, 0.42);
+}
+
+.ww-3d-seat-pill.is-selected {
+  border-color: var(--gold-bright);
+  background: rgba(38, 30, 18, 0.94);
+  box-shadow: 0 0 0 2px rgba(240, 213, 144, 0.38), 0 0 18px rgba(240, 213, 144, 0.45);
+}
+
+.ww-3d-seat-pill.is-selected.danger-aim {
+  border-color: var(--crimson);
+  background: rgba(44, 14, 22, 0.94);
+  box-shadow: 0 0 0 2px rgba(217, 75, 90, 0.45), 0 0 18px rgba(217, 75, 90, 0.5);
+}
+
+.ww-3d-seat-pill.is-dead {
+  opacity: 0.64;
+  border-color: rgba(160, 152, 176, 0.25);
+  background: rgba(16, 15, 22, 0.78);
+}
+
+.ww-3d-seat-pill.is-empty {
+  pointer-events: none;
+  opacity: 0.58;
+  border-style: dashed;
+  border-color: rgba(212, 175, 99, 0.2);
+}
+
+.ww-3d-pill-num {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--gold-fg);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 17px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.ww-3d-seat-pill.is-dead .ww-3d-pill-num,
+.ww-3d-pill-num.muted {
+  background: #353142;
+  color: var(--text-secondary);
+}
+
+.ww-3d-pill-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-main);
+  max-width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ww-3d-inline-chip {
+  position: static !important;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  font-size: 9.5px;
+  line-height: 16px;
+  box-shadow: none;
+}
+
+/* Camera Orbit Reset Micro-Button */
+.ww-3d-reset-cam {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  pointer-events: auto;
+  appearance: none;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: rgba(12, 11, 20, 0.66);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(212, 175, 99, 0.22);
+  border-radius: 999px;
+  padding: 3px 9px;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.ww-3d-reset-cam:hover {
+  opacity: 1;
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+}
+
+/* Floating Frosted Obsidian Inspector Bar anchored over 3D Theater bottom */
+.ww-3d-inspector {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  width: auto;
+  max-width: none;
+  z-index: 5;
+  background: rgba(12, 11, 20, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(212, 175, 99, 0.26);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.ww-3d-inspector.in-panoramic {
+  left: 18px;
+  right: auto;
+  bottom: 16px;
+  width: min(440px, calc(56% - 28px));
 }
 
 /* ==========================================================================
@@ -1400,9 +1844,11 @@ input:focus-visible {
 
 .ww-chronicle-dock {
   flex-shrink: 0;
-  background: rgba(14, 13, 20, 0.96);
+  background: rgba(11, 10, 18, 0.88);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
   border-top: 1px solid var(--line-gold);
-  z-index: 15;
+  z-index: 20;
 }
 
 .ww-chronicle-trigger {
@@ -1653,7 +2099,7 @@ input:focus-visible {
 
 .dev-iframe {
   width: 100%;
-  height: 700px;
+  height: 740px;
   border: 0;
   background: var(--bg-page);
 }
