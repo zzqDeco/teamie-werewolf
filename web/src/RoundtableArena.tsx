@@ -11,7 +11,7 @@ export type TargetingMode =
   | "hunter_shoot"
   | "day_vote";
 
-const ENAMEL_PALETTE = [
+export const ENAMEL_PALETTE = [
   "#523821",
   "#3b2d5e",
   "#1f4a42",
@@ -23,7 +23,7 @@ const ENAMEL_PALETTE = [
   "#593324",
 ];
 
-const ROLE_SHORT_LABELS: Record<Role, string> = {
+export const ROLE_SHORT_LABELS: Record<Role, string> = {
   WEREWOLF: "狼人",
   VILLAGER: "平民",
   SEER: "预言家",
@@ -31,7 +31,7 @@ const ROLE_SHORT_LABELS: Record<Role, string> = {
   HUNTER: "猎人",
 };
 
-function getInitials(name: string): string {
+export function getInitials(name: string): string {
   const clean = name.trim();
   if (!clean) return "?";
   // For CJK characters, first single character looks cleanest inside a medallion
@@ -45,7 +45,7 @@ function getInitials(name: string): string {
   return clean.slice(0, 2).toUpperCase();
 }
 
-function formatClock(sec: number): string {
+export function formatClock(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;

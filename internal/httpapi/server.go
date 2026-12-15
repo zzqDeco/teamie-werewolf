@@ -23,6 +23,8 @@ import (
 
 func init() {
 	_ = mime.AddExtensionType(".webp", "image/webp")
+	_ = mime.AddExtensionType(".glb", "model/gltf-binary")
+	_ = mime.AddExtensionType(".hdr", "image/vnd.radiance")
 }
 
 // Config configures the unified Werewolf HTTP + MCP + embedded Web UI server.

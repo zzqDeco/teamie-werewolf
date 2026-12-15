@@ -60,6 +60,8 @@ func TestWebUIProbeAndProductionDevGate(t *testing.T) {
 		StaticFS: fstest.MapFS{
 			"index.html":                  &fstest.MapFile{Data: []byte("<!doctype html><html><body>ok</body></html>")},
 			"assets/tarot-werewolf.webp": &fstest.MapFile{Data: []byte("RIFF\x00\x00\x00\x00WEBPVP8 ")},
+			"assets/armchair.glb":        &fstest.MapFile{Data: []byte("glTF\x02\x00\x00\x00")},
+			"assets/sanctum_env.hdr":     &fstest.MapFile{Data: []byte("#?RADIANCE\n")},
 		},
 	}, verifier, mgr)
 	defer srv.Close()
@@ -104,6 +106,25 @@ func TestWebUIProbeAndProductionDevGate(t *testing.T) {
 	}
 	if webpCT := strings.ToLower(webpResp.Header.Get("Content-Type")); !strings.Contains(webpCT, "image/webp") {
 		t.Fatalf("expected image/webp Content-Type on .webp asset, got %q", webpCT)
+	}
+
+	// Verify .glb and .hdr 3D assets are served with explicit safe Content-Type headers
+	glbResp, err := http.Get(ts.URL + "/assets/armchair.glb")
+	if err != nil {
+		t.Fatalf("GET .glb asset: %v", err)
+	}
+	_ = glbResp.Body.Close()
+	if glbCT := strings.ToLower(glbResp.Header.Get("Content-Type")); !strings.Contains(glbCT, "model/gltf-binary") {
+		t.Fatalf("expected model/gltf-binary Content-Type on .glb asset, got %q", glbCT)
+	}
+
+	hdrResp, err := http.Get(ts.URL + "/assets/sanctum_env.hdr")
+	if err != nil {
+		t.Fatalf("GET .hdr asset: %v", err)
+	}
+	_ = hdrResp.Body.Close()
+	if hdrCT := strings.ToLower(hdrResp.Header.Get("Content-Type")); !strings.Contains(hdrCT, "image/vnd.radiance") {
+		t.Fatalf("expected image/vnd.radiance Content-Type on .hdr asset, got %q", hdrCT)
 	}
 
 	// Health & version checks

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchMyView, postGameAction, subscribeViewStream } from "./api";
 import { TeamieHostBridge } from "./bridge";
 import type { BridgeState } from "./bridge";
@@ -19,8 +19,53 @@ import {
 } from "./icons";
 import { RoundtableArena } from "./RoundtableArena";
 import type { TargetingMode } from "./RoundtableArena";
+import type { CameraPOVMode } from "./scene/RoundtableEngine";
+import { isWebGLAvailable, prefersReducedMotion } from "./scene/webglDetect";
 import { ROLE_ARCANA, TAROT_BACK_IMAGE } from "./tarotArt";
 import type { Phase, PlayerView, Preset, Role, SeatView, VoteTallyRecord } from "./types";
+
+const LazyRoundtable3D = lazy(() =>
+  import("./scene/Roundtable3D").then((m) => ({ default: m.Roundtable3D })),
+);
+
+const LazyTarotCard3DModal = lazy(() =>
+  import("./scene/TarotCard3DModal").then((m) => ({ default: m.TarotCard3DModal })),
+);
+
+type RenderMode = "ultra" | "balanced" | "2d";
+
+const RENDER_MODE_STORAGE_KEY = "teamie-werewolf:render-mode";
+
+const RENDER_MODE_LABELS: Record<RenderMode, string> = {
+  ultra: "极影 3D",
+  balanced: "均衡 3D",
+  "2d": "极简 2D",
+};
+
+function getInitialRenderMode(): RenderMode {
+  if (!isWebGLAvailable() || prefersReducedMotion()) {
+    return "2d";
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("sim") === "1") {
+      // In local /dev multi-iframe workbench, showcase ultra 3D on Slot #1 while keeping
+      // sibling debug iframes in lightweight 2D by default (each can toggle to 3D with one click)
+      return params.get("slot") === "1" ? "ultra" : "2d";
+    }
+  } catch {
+    // Ignore malformed search query
+  }
+  try {
+    const saved = window.localStorage.getItem(RENDER_MODE_STORAGE_KEY);
+    if (saved === "ultra" || saved === "balanced" || saved === "2d") {
+      return saved;
+    }
+  } catch {
+    // Ignore restricted iframe storage
+  }
+  return "ultra";
+}
 
 const PHASE_LABELS: Record<Phase, string> = {
   LOBBY: "大厅集结",
@@ -78,6 +123,29 @@ function groupVotes(tally: VoteTallyRecord): GroupedVoteRow[] {
   return rows;
 }
 
+const DEV_SYNC_CHANNEL = "teamie-werewolf-dev-sync";
+
+function isLocalHttpDevSimulator(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return window.location.protocol === "http:" && params.get("sim") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function broadcastDevSync() {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    const ch = new BroadcastChannel(DEV_SYNC_CHANNEL);
+    ch.postMessage({ type: "refresh" });
+    ch.close();
+  } catch {
+    // Ignore restricted broadcast channels
+  }
+}
+
 export function App() {
   const [bridgeState, setBridgeState] = useState<BridgeState>({
     ready: false,
@@ -97,7 +165,32 @@ export function App() {
   const [chronicleOpen, setChronicleOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"events" | "votes">("events");
   const [isSplitChronicle, setIsSplitChronicle] = useState(false);
+  const [renderMode, setRenderMode] = useState<RenderMode>(() => getInitialRenderMode());
+  const [cameraMode, setCameraMode] = useState<CameraPOVMode>("seated");
+  const [wolfChatOpen, setWolfChatOpen] = useState(false);
+  const webglSupported = useMemo(() => isWebGLAvailable(), []);
   const shellRef = useRef<HTMLElement | null>(null);
+
+  const cycleRenderMode = useCallback(() => {
+    if (!webglSupported) return;
+    setRenderMode((prev) => {
+      const next: RenderMode =
+        prev === "ultra" ? "balanced" : prev === "balanced" ? "2d" : "ultra";
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("sim") !== "1") {
+          window.localStorage.setItem(RENDER_MODE_STORAGE_KEY, next);
+        }
+      } catch {
+        // Ignore restricted storage
+      }
+      return next;
+    });
+  }, [webglSupported]);
+
+  const handleWebGLFallback = useCallback(() => {
+    setRenderMode("2d");
+  }, []);
 
   // Local inputs & visual timer
   const [wolfDraft, setWolfDraft] = useState("");
@@ -126,19 +219,44 @@ export function App() {
   const token = bridgeState.context?.token ?? "";
 
   // 2. Fetch initial view + subscribe to authenticated SSE stream whenever token updates
+  // Note: On local HTTP/1.1 /dev multi-iframe simulator (?sim=1), avoid holding 6–9 long-lived
+  // SSE sockets (which exhaust Chromium's 6-connection-per-origin HTTP/1.1 cap); instead use
+  // instant BroadcastChannel sync + lightweight polling while production HTTPS uses full SSE.
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
 
-    void fetchMyView(token, requestRefresh)
-      .then((v) => {
-        if (!cancelled) setView(v);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled && err instanceof Error) {
-          setFeedback({ text: err.message, isErr: true });
+    const refreshView = () => {
+      void fetchMyView(token, requestRefresh)
+        .then((v) => {
+          if (!cancelled) setView(v);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled && err instanceof Error) {
+            setFeedback({ text: err.message, isErr: true });
+          }
+        });
+    };
+
+    refreshView();
+
+    if (isLocalHttpDevSimulator()) {
+      const pollId = window.setInterval(refreshView, 1400);
+      let channel: BroadcastChannel | null = null;
+      if (typeof BroadcastChannel !== "undefined") {
+        try {
+          channel = new BroadcastChannel(DEV_SYNC_CHANNEL);
+          channel.onmessage = () => refreshView();
+        } catch {
+          channel = null;
         }
-      });
+      }
+      return () => {
+        cancelled = true;
+        window.clearInterval(pollId);
+        channel?.close();
+      };
+    }
 
     const unsubscribe = subscribeViewStream({
       token,
@@ -178,11 +296,13 @@ export function App() {
     }
   }, [view?.me.role, view?.phase]);
 
-  // Observe dynamic host pane width (280px..960px) so wide drawers unlock dual-ledger chronicle
+  // Observe dynamic host pane width (280px..960px) for dual-ledger chronicle
   useEffect(() => {
     const el = shellRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const update = (w: number) => setIsSplitChronicle(w >= 700);
+    const update = (w: number) => {
+      setIsSplitChronicle(w >= 700);
+    };
     update(el.getBoundingClientRect().width);
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -231,6 +351,9 @@ export function App() {
       try {
         const res = await postGameAction(token, actionName, body, requestRefresh);
         setView(res.view);
+        if (isLocalHttpDevSimulator()) {
+          broadcastDevSync();
+        }
         if (res.message) {
           setFeedback({ text: res.message, isErr: !res.ok });
         }
@@ -418,54 +541,101 @@ export function App() {
       ? view.voteHistory[view.voteHistory.length - 1]
       : null;
 
+  const use3D = webglSupported && renderMode !== "2d";
+
+  const arenaProps = {
+    phase,
+    targetPlayers,
+    seats,
+    mySeat: me.seat,
+    hideRole,
+    seerChecks: priv?.seerChecks,
+    currentSpeakerSeat: view.speech?.currentSpeakerSeat,
+    targetingMode,
+    isDangerAim,
+    effectiveTargetSeat,
+    canSelectSeat,
+    onSelectSeat: (seatNum: number) =>
+      setSelectedSeat((prev) => (prev === seatNum ? null : seatNum)),
+    remainingSec,
+    countdownPct,
+    winner: view.winner,
+  };
+
   return (
     <main
       ref={shellRef}
-      className={`ww-shell ${
-        phase === "NIGHT" ? "is-night" : phase === "GAME_OVER" ? "is-over" : ""
-      }`}
+      className={[
+        "ww-shell",
+        phase === "NIGHT" ? "is-night" : phase === "GAME_OVER" ? "is-over" : "",
+        use3D ? "is-3d" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
-      {/* Full-Scale 3D Tarot Artwork Inspection Overlay */}
-      {zoomTarot && arcana && !hideRole && (
-        <div
-          className="ww-tarot-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label="底牌立绘鉴赏"
-          onClick={() => setZoomTarot(false)}
-        >
-          <div className="ww-arcana-latin">{arcana.latinTitle}</div>
-          <div className="ww-modal-card-frame">
-            <img src={arcana.image} alt={arcana.cnTitle} />
-          </div>
+      {/* Full-Scale Interactive 3D Foil-Stamped Tarot Inspection Overlay */}
+      {zoomTarot && arcana && !hideRole &&
+        (use3D ? (
+          <Suspense
+            fallback={
+              <div
+                className="ww-tarot-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label="底牌立绘鉴赏"
+                onClick={() => setZoomTarot(false)}
+              >
+                <div className="ww-arcana-latin">{arcana.latinTitle}</div>
+                <div className="ww-modal-card-frame">
+                  <img src={arcana.image} alt={arcana.cnTitle} />
+                </div>
+                <div className="ww-modal-card-title">{arcana.cnTitle}</div>
+                <div className="ww-modal-card-motto">{arcana.motto}</div>
+                <button
+                  type="button"
+                  className="ww-ghost-chip"
+                  autoFocus
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setZoomTarot(false);
+                  }}
+                >
+                  收起立绘 · Esc
+                </button>
+              </div>
+            }
+          >
+            <LazyTarotCard3DModal arcana={arcana} onClose={() => setZoomTarot(false)} />
+          </Suspense>
+        ) : (
           <div
-            style={{
-              fontFamily: "var(--font-serif)",
-              fontSize: "18px",
-              fontWeight: 700,
-              color: "var(--gold-bright)",
-            }}
+            className="ww-tarot-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="底牌立绘鉴赏"
+            onClick={() => setZoomTarot(false)}
           >
-            {arcana.cnTitle}
+            <div className="ww-arcana-latin">{arcana.latinTitle}</div>
+            <div className="ww-modal-card-frame">
+              <img src={arcana.image} alt={arcana.cnTitle} />
+            </div>
+            <div className="ww-modal-card-title">{arcana.cnTitle}</div>
+            <div className="ww-modal-card-motto">{arcana.motto}</div>
+            <button
+              type="button"
+              className="ww-ghost-chip"
+              autoFocus
+              onClick={(e) => {
+                e.stopPropagation();
+                setZoomTarot(false);
+              }}
+            >
+              收起立绘 · Esc
+            </button>
           </div>
-          <div style={{ fontSize: "12px", color: "var(--text-secondary)", maxWidth: 220 }}>
-            {arcana.motto}
-          </div>
-          <button
-            type="button"
-            className="ww-ghost-chip"
-            autoFocus
-            onClick={(e) => {
-              e.stopPropagation();
-              setZoomTarot(false);
-            }}
-          >
-            收起立绘 · Esc
-          </button>
-        </div>
-      )}
+        ))}
 
-      {/* 1. Slim Classical Header */}
+      {/* 1. Slim Classical Header with 3D Quality Switcher */}
       <header className="ww-topbar">
         <span
           className={`ww-phase-heading ${
@@ -485,14 +655,66 @@ export function App() {
           </span>
         </span>
 
-        <span className="ww-preset-tag">
-          {preset === "9p" ? "IX · 猎人局" : "VI · 标准局"}
-        </span>
+        <div className="ww-topbar-controls">
+          {use3D && (
+            <button
+              type="button"
+              className={`ww-pov-btn ${cameraMode === "seated" ? "is-seated" : ""}`}
+              onClick={() =>
+                setCameraMode((prev) => (prev === "seated" ? "overview" : "seated"))
+              }
+              title={
+                cameraMode === "seated"
+                  ? "当前为第一人称席位沉浸视角，点击切换上帝全景视角"
+                  : "当前为全景俯瞰视角，点击切回你的第一人称席位视角"
+              }
+            >
+              <span>{cameraMode === "seated" && me.seated ? "席位视角" : "全景俯瞰"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={`ww-quality-btn mode-${renderMode}`}
+            disabled={!webglSupported}
+            onClick={cycleRenderMode}
+            title={
+              webglSupported
+                ? "切换渲染画质：极影 3D（高光辉光+阴影）→ 均衡 3D → 极简 2D"
+                : "当前环境不支持 WebGL，已自动使用 2D 星盘"
+            }
+          >
+            <span className="ww-quality-dot" aria-hidden="true" />
+            <span>{RENDER_MODE_LABELS[renderMode]}</span>
+          </button>
+
+          <span className="ww-preset-tag">
+            {preset === "9p" ? "IX · 猎人局" : "VI · 标准局"}
+          </span>
+        </div>
       </header>
 
-      {/* 2. Fluid Adaptive Stage (Single-Column <640px, Dual-Column Panoramic Tabletop >=640px) */}
-      <div className="ww-stage">
-        <div className="ww-hero-region">
+      {/* 2. Complete Full-Screen 3D Gothic Council Hall + Floating Diegetic Game HUD */}
+      <div className="ww-workspace">
+        <div className="ww-stage">
+          {/* Permanent Board Region (100% Full-Screen 3D World when WebGL active; 2D SVG in 2D mode) */}
+          <div className="ww-board-region">
+            {use3D ? (
+              <Suspense fallback={<RoundtableArena {...arenaProps} />}>
+                <LazyRoundtable3D
+                  {...arenaProps}
+                  quality={renderMode === "balanced" ? "balanced" : "ultra"}
+                  cameraMode={cameraMode}
+                  onWebGLFallback={handleWebGLFallback}
+                />
+              </Suspense>
+            ) : (
+              <RoundtableArena {...arenaProps} />
+            )}
+          </div>
+
+          <div className="ww-hud-column">
+            <div className="ww-hero-region">
           {/* True 3D Flipping Engraved Tarot Identity Showcase */}
           <section className="ww-tarot-showcase">
             <button
@@ -615,34 +837,11 @@ export function App() {
           )}
         </div>
 
-        <div className="ww-filigree-rule ww-narrow-only" aria-hidden="true">
+        <div className="ww-filigree-rule ww-narrow-only ww-rule-top" aria-hidden="true">
           ✦
         </div>
 
-        {/* Arcane Roundtable Astrolabe Theater */}
-        <div className="ww-board-region">
-          <RoundtableArena
-            phase={phase}
-            targetPlayers={targetPlayers}
-            seats={seats}
-            mySeat={me.seat}
-            hideRole={hideRole}
-            seerChecks={priv?.seerChecks}
-            currentSpeakerSeat={view.speech?.currentSpeakerSeat}
-            targetingMode={targetingMode}
-            isDangerAim={isDangerAim}
-            effectiveTargetSeat={effectiveTargetSeat}
-            canSelectSeat={canSelectSeat}
-            onSelectSeat={(seatNum) =>
-              setSelectedSeat((prev) => (prev === seatNum ? null : seatNum))
-            }
-            remainingSec={remainingSec}
-            countdownPct={countdownPct}
-            winner={view.winner}
-          />
-        </div>
-
-        <div className="ww-filigree-rule ww-narrow-only" aria-hidden="true">
+        <div className="ww-filigree-rule ww-narrow-only ww-rule-bottom" aria-hidden="true">
           ✦
         </div>
 
@@ -730,84 +929,105 @@ export function App() {
             {/* WEREWOLF SANCTUM */}
             {me.role === "WEREWOLF" && (
               <>
-                <div className="ww-wolf-sanctum">
-                  <div className="ww-altar-header">
-                    <span
-                      style={{
-                        fontSize: "11.5px",
-                        fontWeight: 700,
-                        color: "#ff9ca7",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "5px",
-                      }}
-                    >
-                      <WerewolfEmblem className="ww-mini-svg" />
-                      <span>血契暗频</span>
+                {use3D && (
+                  <button
+                    type="button"
+                    className={`ww-btn ww-wolf-drawer-toggle ${wolfChatOpen ? "ww-btn-active" : ""}`}
+                    onClick={() => setWolfChatOpen((v) => !v)}
+                  >
+                    <WerewolfEmblem className="ww-mini-svg" />
+                    <span>
+                      血契暗频 ({priv?.wolfChat?.length ?? 0})
+                      {priv?.wolfIntentions && Object.keys(priv.wolfIntentions).length > 0
+                        ? ` · ${Object.entries(priv.wolfIntentions)
+                            .map(([w, t]) => (Number(t) === 0 ? `${w}→空` : `${w}→${t}号`))
+                            .join(" ")}`
+                        : ""}
                     </span>
-                    {priv?.wolfIntentions &&
-                      Object.keys(priv.wolfIntentions).length > 0 && (
-                        <span style={{ fontSize: "10.5px", color: "#e8a8b0" }}>
-                          {Object.entries(priv.wolfIntentions)
-                            .map(([w, t]) =>
-                              Number(t) === 0 ? `${w}→空` : `${w}→${t}号`,
-                            )
-                            .join(" ")}
-                        </span>
-                      )}
-                  </div>
+                    <ChevronIcon open={wolfChatOpen} className="ww-mini-svg" />
+                  </button>
+                )}
 
-                  <div className="ww-wolf-stream" ref={wolfStreamRef}>
-                    {!priv?.wolfChat || priv.wolfChat.length === 0 ? (
-                      <span style={{ fontSize: "11px", color: "#d49ba2", opacity: 0.82 }}>
-                        暗频仅狼队友可见，先商议今夜袭击目标。
+                {(!use3D || wolfChatOpen) && (
+                  <div className="ww-wolf-sanctum">
+                    <div className="ww-altar-header">
+                      <span
+                        style={{
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          color: "#ff9ca7",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                        }}
+                      >
+                        <WerewolfEmblem className="ww-mini-svg" />
+                        <span>血契暗频</span>
                       </span>
-                    ) : (
-                      priv.wolfChat.map((c) => {
-                        const isMine = c.seat === me.seat;
-                        return (
-                          <div
-                            key={c.seq}
-                            className={`ww-chat-item ${isMine ? "mine" : ""}`}
-                          >
-                            <span className="ww-chat-meta">
-                              {c.seat}号 · {c.displayName}
-                            </span>
-                            <div className="ww-chat-bubble">{c.message}</div>
-                          </div>
-                        );
-                      })
+                      {priv?.wolfIntentions &&
+                        Object.keys(priv.wolfIntentions).length > 0 && (
+                          <span style={{ fontSize: "10.5px", color: "#e8a8b0" }}>
+                            {Object.entries(priv.wolfIntentions)
+                              .map(([w, t]) =>
+                                Number(t) === 0 ? `${w}→空` : `${w}→${t}号`,
+                              )
+                              .join(" ")}
+                          </span>
+                        )}
+                    </div>
+
+                    <div className="ww-wolf-stream" ref={wolfStreamRef}>
+                      {!priv?.wolfChat || priv.wolfChat.length === 0 ? (
+                        <span style={{ fontSize: "11px", color: "#d49ba2", opacity: 0.82 }}>
+                          暗频仅狼队友可见，先商议今夜袭击目标。
+                        </span>
+                      ) : (
+                        priv.wolfChat.map((c) => {
+                          const isMine = c.seat === me.seat;
+                          return (
+                            <div
+                              key={c.seq}
+                              className={`ww-chat-item ${isMine ? "mine" : ""}`}
+                            >
+                              <span className="ww-chat-meta">
+                                {c.seat}号 · {c.displayName}
+                              </span>
+                              <div className="ww-chat-bubble">{c.message}</div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {me.alive && (
+                      <form
+                        className="ww-btn-row"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const text = wolfDraft.trim();
+                          if (!text) return;
+                          setWolfDraft("");
+                          void runAction("wolf_chat", { message: text });
+                        }}
+                      >
+                        <input
+                          className="ww-input ww-flex-1"
+                          placeholder="发送暗频密语…"
+                          value={wolfDraft}
+                          maxLength={240}
+                          onChange={(e) => setWolfDraft(e.target.value)}
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy || !wolfDraft.trim()}
+                          className="ww-btn"
+                        >
+                          密语
+                        </button>
+                      </form>
                     )}
                   </div>
-
-                  {me.alive && (
-                    <form
-                      className="ww-btn-row"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const text = wolfDraft.trim();
-                        if (!text) return;
-                        setWolfDraft("");
-                        void runAction("wolf_chat", { message: text });
-                      }}
-                    >
-                      <input
-                        className="ww-input ww-flex-1"
-                        placeholder="发送暗频密语…"
-                        value={wolfDraft}
-                        maxLength={240}
-                        onChange={(e) => setWolfDraft(e.target.value)}
-                      />
-                      <button
-                        type="submit"
-                        disabled={busy || !wolfDraft.trim()}
-                        className="ww-btn"
-                      >
-                        密语
-                      </button>
-                    </form>
-                  )}
-                </div>
+                )}
 
                 {wolfCanAct && (
                   <div className="ww-action-pair">
@@ -1254,6 +1474,8 @@ export function App() {
             </div>
           </section>
         )}
+        </div>
+        </div>
         </div>
       </div>
 

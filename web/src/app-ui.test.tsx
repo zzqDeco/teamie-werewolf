@@ -389,6 +389,12 @@ describe("Dark Gothic Tarot App UI", () => {
       expect(container.querySelector(".ww-board-region")).not.toBeNull();
       expect(container.querySelector(".ww-command-region")).not.toBeNull();
 
+      // In JSDOM (no WebGL context), gracefully falls back to 2D astrolabe and displays 极简 2D indicator
+      const qualityBtn = container.querySelector(".ww-quality-btn") as HTMLButtonElement | null;
+      expect(qualityBtn).not.toBeNull();
+      expect(qualityBtn?.textContent).toContain("极简 2D");
+      expect(qualityBtn?.disabled).toBe(true);
+
       // Simulate user dragging Teamie's app pane resize handle to 760px
       expect(resizeCallback).not.toBeNull();
       await act(async () => {
