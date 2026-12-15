@@ -1,11 +1,10 @@
 import * as THREE from "three";
+import { cloneAssetWithUniqueMaterials } from "./assetLoader";
+import type { SanctumAssetTemplates } from "./assetLoader";
 import {
   createBrushedBrassTextures,
-  createCarvedWalnutTextures,
-  createFlagstoneFloorTextures,
   createObsidianTableTextures,
   createStainedGlassWindowTexture,
-  createStoneAshlarTextures,
 } from "./proceduralTextures";
 import {
   createCountdownArcMaterial,
@@ -15,16 +14,19 @@ import {
   createSkyDomeMaterial,
 } from "./shaders";
 
+export const SANCTUM_FLOOR_Y = -0.86;
+export const SANCTUM_TABLE_RADIUS = 2.86;
+
 export interface GothicHallRefs {
   group: THREE.Group;
   skyMat: THREE.ShaderMaterial;
   windowGlassMat: THREE.MeshStandardMaterial;
   godRayMat: THREE.ShaderMaterial;
   chandelierGroup: THREE.Group;
-  chandelierFlames: THREE.ShaderMaterial[];
   chandelierLight: THREE.PointLight;
-  brazierFlames: THREE.ShaderMaterial[];
-  brazierLights: THREE.PointLight[];
+  lanternLights: THREE.PointLight[];
+  wallCandelabraFlames: THREE.ShaderMaterial[];
+  daggerPivot: THREE.Group;
   astrolabeOuterRing: THREE.Mesh;
   astrolabeMidRing: THREE.Mesh;
   astrolabeInnerRing: THREE.Mesh;
@@ -36,21 +38,25 @@ export interface GothicHallRefs {
   coreGimbalB: THREE.Mesh;
   countdownMat: THREE.ShaderMaterial;
   mistMat: THREE.ShaderMaterial;
-  walnutTex: ReturnType<typeof createCarvedWalnutTextures>;
   brassTex: ReturnType<typeof createBrushedBrassTextures>;
   dispose: () => void;
 }
 
 /**
- * Constructs a complete 360-degree Gothic Cathedral Council Chamber:
- * - Octagonal cut-stone hall with ribbed ceiling arches & slate flagstone floor
- * - 4 grand pointed-arch stained-glass cathedral windows + diagonal volumetric god-rays
- * - Starry moonlit/dawn exterior sky dome visible beyond the arched glass
- * - 4 hanging crimson-and-gold council banners + 4 flaming wrought-iron floor braziers
- * - Hanging 12-candle wrought-iron gothic ring chandelier gently swaying overhead
- * - Massive carved walnut & obsidian marble council table with astrolabe rings & floating crystal core
+ * Constructs a museum-grade 360° Gothic Manor Council Chamber using real CC0 photogrammetry
+ * GLB assets & scanned PBR textures:
+ * - Real 3D-scanned castle slate walls (wall_slates) & marble mosaic floor (floor_mosaic)
+ * - 4 grand pointed-arch stained-glass cathedral windows + diagonal volumetric god-rays + starry sky dome
+ * - Real multi-tier crystal & brass chandelier (Chandelier_03) swaying overhead
+ * - Real wrought-iron gothic lanterns (lantern_chandelier_01) glowing along the 4 diagonal walls
+ * - Real iron-bound arched castle doorway (large_castle_door), carved GothicCabinet_01 cabinets,
+ *   gilded baroque ornate_mirror_01 mirrors, grand 7-arm brass candelabras, and towering veiled gothic_statue guardians
+ * - Real sculpted carved mahogany round council table (round_wooden_table_01) inlaid with a delicate
+ *   translucent brass astrolabe, luminous countdown dial, floating fate crystal, and a live-pivoting
+ *   real engraved ornate_medieval_dagger pointing at the current aimed target!
  */
 export function buildGothicCouncilHall(
+  assets: SanctumAssetTemplates,
   maxAnisotropy: number,
   enableExtraLights: boolean,
 ): GothicHallRefs {
@@ -66,55 +72,55 @@ export function buildGothicCouncilHall(
     mats.push(m);
     return m;
   };
+  const addClonedAsset = (template: THREE.Object3D): THREE.Object3D => {
+    const { root, materials } = cloneAssetWithUniqueMaterials(template);
+    for (const m of materials) mats.push(m);
+    return root;
+  };
 
-  // Procedural architectural PBR textures
-  const stoneTex = createStoneAshlarTextures(maxAnisotropy);
-  const floorTex = createFlagstoneFloorTextures(maxAnisotropy);
-  const walnutTex = createCarvedWalnutTextures(maxAnisotropy);
-  const tableTex = createObsidianTableTextures(maxAnisotropy);
+  // Procedural astrolabe inlay & stained glass tracery
+  const tableInlayTex = createObsidianTableTextures(maxAnisotropy);
   const brassTex = createBrushedBrassTextures(Math.min(4, maxAnisotropy));
   const windowTex = createStainedGlassWindowTexture();
 
-  // Shared materials
+  // Real 3D-scanned photogrammetry masonry walls & mosaic floor materials (clean, velvety architectural stone)
   const stoneWallMat = trackMat(
     new THREE.MeshStandardMaterial({
-      map: stoneTex.map,
-      roughnessMap: stoneTex.roughnessMap,
-      bumpMap: stoneTex.bumpMap,
-      bumpScale: 0.045,
-      roughness: 0.9,
-      metalness: 0.08,
+      color: 0x5c5a6c,
+      map: assets.wallSlates.map,
+      normalMap: assets.wallSlates.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: assets.wallSlates.armMap,
+      aoMap: assets.wallSlates.armMap,
+      aoMapIntensity: 0.78,
+      roughness: 0.96,
+      metalness: 0.02,
     }),
   );
 
-  const darkStoneMat = trackMat(
+  const darkStoneTrimMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x161420,
-      roughnessMap: stoneTex.roughnessMap,
-      bumpMap: stoneTex.bumpMap,
-      bumpScale: 0.03,
-      roughness: 0.78,
-      metalness: 0.16,
+      color: 0x343242,
+      map: assets.wallSlates.map,
+      normalMap: assets.wallSlates.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: assets.wallSlates.armMap,
+      roughness: 0.92,
+      metalness: 0.04,
     }),
   );
 
-  const walnutMat = trackMat(
+  const floorMat = trackMat(
     new THREE.MeshStandardMaterial({
-      map: walnutTex.map,
-      roughnessMap: walnutTex.roughnessMap,
-      bumpMap: walnutTex.bumpMap,
-      bumpScale: 0.018,
-      roughness: 0.65,
-      metalness: 0.12,
-    }),
-  );
-
-  const wroughtIronMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x1e1d26,
-      roughness: 0.44,
-      metalness: 0.84,
-      roughnessMap: brassTex.roughnessMap,
+      color: 0x626072,
+      map: assets.floorMosaic.map,
+      normalMap: assets.floorMosaic.normalMap,
+      normalScale: new THREE.Vector2(0.52, 0.52),
+      roughnessMap: assets.floorMosaic.armMap,
+      aoMap: assets.floorMosaic.armMap,
+      aoMapIntensity: 0.72,
+      roughness: 0.82,
+      metalness: 0.05,
     }),
   );
 
@@ -122,7 +128,7 @@ export function buildGothicCouncilHall(
     new THREE.MeshStandardMaterial({
       color: 0xd9b364,
       metalness: 0.92,
-      roughness: 0.26,
+      roughness: 0.25,
       roughnessMap: brassTex.roughnessMap,
       bumpMap: brassTex.bumpMap,
       bumpScale: 0.008,
@@ -138,23 +144,6 @@ export function buildGothicCouncilHall(
     }),
   );
 
-  const bannerVelvetMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x4b1522,
-      roughness: 0.86,
-      metalness: 0.08,
-      side: THREE.DoubleSide,
-    }),
-  );
-
-  const waxMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xf1e5cc,
-      roughness: 0.72,
-      metalness: 0.02,
-    }),
-  );
-
   // =========================================================================
   // 1. Exterior Starry Moonlit / Dawn Sky Dome
   // =========================================================================
@@ -163,47 +152,29 @@ export function buildGothicCouncilHall(
   group.add(skyDome);
 
   // =========================================================================
-  // 2. Gothic Slate Flagstone Floor & Central Stepped Stone Dais
+  // 2. Scanned Marble-Mosaic Palace Floor & Subtle Recessed Brass Floor Ring
   // =========================================================================
-  const floorY = -0.82;
-  const floorMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: floorTex.map,
-      roughnessMap: floorTex.roughnessMap,
-      bumpMap: floorTex.bumpMap,
-      bumpScale: 0.025,
-      roughness: 0.82,
-      metalness: 0.14,
-    }),
-  );
-  const floor = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(13.2, 64)), floorMat);
+  const floorGeo = trackGeo(new THREE.CircleGeometry(13.2, 64));
+  floorGeo.setAttribute("uv2", floorGeo.attributes.uv);
+  const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = floorY;
+  floor.position.y = SANCTUM_FLOOR_Y;
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Subtle recessed circular slate dais under the council table & chairs
-  const dais = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(4.65, 4.88, 0.09, 64)),
-    darkStoneMat,
-  );
-  dais.position.y = floorY + 0.045;
-  dais.receiveShadow = true;
-  group.add(dais);
-
-  const daisRim = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(4.66, 0.026, 12, 96)),
+  const floorRing = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(4.65, 0.022, 10, 96)),
     antiqueBrassMat,
   );
-  daisRim.rotation.x = Math.PI / 2;
-  daisRim.position.y = floorY + 0.092;
-  group.add(daisRim);
+  floorRing.rotation.x = Math.PI / 2;
+  floorRing.position.y = SANCTUM_FLOOR_Y + 0.012;
+  group.add(floorRing);
 
   // =========================================================================
-  // 3. Octagonal Gothic Chamber Walls, Stained-Glass Windows & Vault Ribs
+  // 3. Octagonal Scanned-Stone Chamber, Stained-Glass Windows & Real GLB Architecture
   // =========================================================================
-  const hallRadius = 11.4;
-  const wallHeight = 9.2;
+  const hallRadius = 10.6;
+  const wallHeight = 9.0;
   const sideWidth = 2 * hallRadius * Math.tan(Math.PI / 8) + 0.3;
 
   const windowGlassMat = trackMat(
@@ -221,145 +192,143 @@ export function buildGothicCouncilHall(
   const godRayMat = trackMat(createGodRayMaterial());
   const godRayGeo = trackGeo(new THREE.PlaneGeometry(2.75, 7.2));
   const solidWallGeo = trackGeo(new THREE.PlaneGeometry(sideWidth, wallHeight));
-  const wainscotGeo = trackGeo(new THREE.BoxGeometry(sideWidth - 0.5, 2.05, 0.16));
-  const windowFrameSideGeo = trackGeo(new THREE.BoxGeometry(3.15, wallHeight, 0.42));
-  const windowSillGeo = trackGeo(new THREE.BoxGeometry(3.9, 1.65, 0.46));
-  const windowTopGeo = trackGeo(new THREE.BoxGeometry(3.9, 1.75, 0.46));
-  const windowPaneGeo = trackGeo(new THREE.PlaneGeometry(3.55, 6.0));
-  const pierGeo = trackGeo(new THREE.CylinderGeometry(0.36, 0.44, wallHeight, 8));
-  const pierCapGeo = trackGeo(new THREE.CylinderGeometry(0.56, 0.36, 0.42, 8));
-  const bannerGeo = trackGeo(new THREE.PlaneGeometry(1.55, 3.65));
-  const bannerRodGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 1.85, 10));
-  const brazierStandGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.34, 1.18, 8));
-  const brazierBowlGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.22, 0.28, 12));
-  const brazierCoalsGeo = trackGeo(new THREE.SphereGeometry(0.34, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5));
-  const brazierFlameGeo = trackGeo(new THREE.PlaneGeometry(0.58, 0.92));
+  solidWallGeo.setAttribute("uv2", solidWallGeo.attributes.uv);
+  const windowFrameSideGeo = trackGeo(new THREE.BoxGeometry(2.75, wallHeight, 0.44));
+  const windowSillGeo = trackGeo(new THREE.BoxGeometry(3.8, 1.55, 0.48));
+  const windowTopGeo = trackGeo(new THREE.BoxGeometry(3.8, 1.65, 0.48));
+  const windowPaneGeo = trackGeo(new THREE.PlaneGeometry(3.55, 5.95));
+  const pierGeo = trackGeo(new THREE.CylinderGeometry(0.38, 0.46, wallHeight, 8));
+  const pierCapGeo = trackGeo(new THREE.CylinderGeometry(0.58, 0.38, 0.42, 8));
+  const flamePlaneGeo = trackGeo(new THREE.PlaneGeometry(0.16, 0.28));
 
-  const coalsMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x3b130a,
-      emissive: 0xff5a1f,
-      emissiveIntensity: 1.5,
-      roughness: 0.8,
-    }),
-  );
-
-  const brazierFlames: THREE.ShaderMaterial[] = [];
-  const brazierLights: THREE.PointLight[] = [];
+  const lanternLights: THREE.PointLight[] = [];
+  const wallCandelabraFlames: THREE.ShaderMaterial[] = [];
 
   for (let i = 0; i < 8; i++) {
-    // Cardinal walls (0,2,4,6 -> N,E,S,W) hold grand stained-glass windows so every seat faces windows!
     const angle = -Math.PI / 2 + (i * Math.PI) / 4;
     const bayGroup = new THREE.Group();
-    bayGroup.position.set(Math.cos(angle) * hallRadius, floorY, Math.sin(angle) * hallRadius);
+    bayGroup.position.set(
+      Math.cos(angle) * hallRadius,
+      SANCTUM_FLOOR_Y,
+      Math.sin(angle) * hallRadius,
+    );
     bayGroup.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
     group.add(bayGroup);
 
     const isWindowBay = i % 2 === 0;
     if (isWindowBay) {
-      // Flanking stone jambs + sill + upper arch header framing the tall glowing stained-glass window
+      // Stained-glass cathedral window framed in real scanned castle slate masonry
       const leftJamb = new THREE.Mesh(windowFrameSideGeo, stoneWallMat);
-      leftJamb.position.set(-3.26, wallHeight / 2, 0);
+      leftJamb.position.set(-3.04, wallHeight / 2, 0);
       bayGroup.add(leftJamb);
 
       const rightJamb = new THREE.Mesh(windowFrameSideGeo, stoneWallMat);
-      rightJamb.position.set(3.26, wallHeight / 2, 0);
+      rightJamb.position.set(3.04, wallHeight / 2, 0);
       bayGroup.add(rightJamb);
 
       const sill = new THREE.Mesh(windowSillGeo, stoneWallMat);
-      sill.position.set(0, 0.82, 0);
+      sill.position.set(0, 0.77, 0);
       bayGroup.add(sill);
 
       const lintel = new THREE.Mesh(windowTopGeo, stoneWallMat);
-      lintel.position.set(0, wallHeight - 0.86, 0);
+      lintel.position.set(0, wallHeight - 0.82, 0);
       bayGroup.add(lintel);
 
       const glass = new THREE.Mesh(windowPaneGeo, windowGlassMat);
-      glass.position.set(0, 4.55, -0.04);
+      glass.position.set(0, 4.45, -0.04);
       bayGroup.add(glass);
 
-      // Diagonal Volumetric God-Ray pouring from stained-glass window toward the council table
+      // Diagonal Volumetric God-Ray pouring from stained glass toward the council table
       const rayA = new THREE.Mesh(godRayGeo, godRayMat);
-      rayA.position.set(0, 3.55, 3.65);
-      rayA.rotation.x = 0.68;
+      rayA.position.set(0, 3.45, 3.5);
+      rayA.rotation.x = 0.66;
       bayGroup.add(rayA);
 
-      const rayB = new THREE.Mesh(godRayGeo, godRayMat);
-      rayB.position.set(0, 3.55, 3.65);
-      rayB.rotation.x = 0.68;
-      rayB.rotation.y = 0.35;
-      bayGroup.add(rayB);
+      // On the north & south main window bays, place monumental veiled Gothic Guardian Statues flanking the arch!
+      if (i === 0 || i === 4) {
+        for (const side of [-1, 1]) {
+          const statue = addClonedAsset(assets.gothicStatue);
+          statue.traverse((obj) => {
+            if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+              obj.material.roughness = Math.max(obj.material.roughness, 0.68);
+              obj.material.metalness = Math.min(obj.material.metalness, 0.12);
+            }
+          });
+          statue.scale.setScalar(1.38);
+          statue.position.set(side * 2.55, 0.0, 1.15);
+          statue.rotation.y = -side * 0.25;
+          bayGroup.add(statue);
+        }
+      }
     } else {
-      // Solid cut-stone masonry wall + dark walnut wainscoting + velvet tapestry banner + iron floor brazier
+      // Solid scanned castle slate wall adorned with REAL high-poly gothic furniture & hanging wrought-iron lanterns!
       const wall = new THREE.Mesh(solidWallGeo, stoneWallMat);
       wall.position.set(0, wallHeight / 2, 0);
       wall.receiveShadow = true;
       bayGroup.add(wall);
 
-      const wainscot = new THREE.Mesh(wainscotGeo, walnutMat);
-      wainscot.position.set(0, 1.02, 0.08);
-      bayGroup.add(wainscot);
+      if (i === 1) {
+        // Massive arched iron-bound medieval castle doorway (large_castle_door.glb)
+        const door = addClonedAsset(assets.castleDoor);
+        door.scale.setScalar(1.52);
+        door.position.set(0, 0, 0.16);
+        bayGroup.add(door);
+      } else {
+        // Real carved GothicCabinet_01 + Ornate Baroque Mirror above + Grand 7-arm Brass Candelabra flanking!
+        const cabinet = addClonedAsset(assets.gothicCabinet);
+        cabinet.scale.setScalar(1.18);
+        cabinet.position.set(0, 0, 0.72);
+        bayGroup.add(cabinet);
 
-      const banner = new THREE.Mesh(bannerGeo, bannerVelvetMat);
-      banner.position.set(0, 4.55, 0.16);
-      bayGroup.add(banner);
+        const mirror = addClonedAsset(assets.ornateMirror);
+        mirror.scale.setScalar(2.35);
+        mirror.position.set(0, 3.18, 0.12);
+        bayGroup.add(mirror);
 
-      const bannerRod = new THREE.Mesh(bannerRodGeo, brassMat);
-      bannerRod.rotation.z = Math.PI / 2;
-      bannerRod.position.set(0, 6.4, 0.18);
-      bayGroup.add(bannerRod);
+        // Grand 7-arm baroque brass candelabra standing beside the gothic cabinet
+        const grandCandle = addClonedAsset(assets.candleGrand);
+        grandCandle.scale.setScalar(1.75);
+        grandCandle.position.set(1.82, 0, 1.25);
+        bayGroup.add(grandCandle);
 
-      // Gold tapestry border stripes
-      const trimGeo = trackGeo(new THREE.PlaneGeometry(1.42, 0.06));
-      const trimTop = new THREE.Mesh(trimGeo, brassMat);
-      trimTop.position.set(0, 6.26, 0.18);
-      bayGroup.add(trimTop);
-      const trimBot = new THREE.Mesh(trimGeo, brassMat);
-      trimBot.position.set(0, 2.86, 0.18);
-      bayGroup.add(trimBot);
+        const fMat = trackMat(createFlameMaterial());
+        fMat.uniforms.uSeed.value = 30 + i * 2.7;
+        fMat.uniforms.uIntensity.value = 0.85;
+        wallCandelabraFlames.push(fMat);
 
-      // Standing Wrought-Iron Floor Brazier positioned in front of the tapestry
-      const brazier = new THREE.Group();
-      brazier.position.set(0, 0, 2.25);
-      bayGroup.add(brazier);
+        const fA = new THREE.Mesh(flamePlaneGeo, fMat);
+        fA.position.set(1.82, 1.48, 1.25);
+        const fB = new THREE.Mesh(flamePlaneGeo, fMat);
+        fB.position.set(1.82, 1.48, 1.25);
+        fB.rotation.y = Math.PI / 2;
+        bayGroup.add(fA, fB);
+      }
 
-      const stand = new THREE.Mesh(brazierStandGeo, wroughtIronMat);
-      stand.position.y = 0.59;
-      brazier.add(stand);
+      // Real Hanging Wrought-Iron Gothic Lantern (lantern_chandelier_01.glb) suspended in front of each diagonal bay!
+      const lantern = addClonedAsset(assets.gothicLantern);
+      lantern.scale.setScalar(1.32);
+      lantern.position.set(0, 5.75, 2.05);
+      bayGroup.add(lantern);
 
-      const bowl = new THREE.Mesh(brazierBowlGeo, wroughtIronMat);
-      bowl.position.y = 1.24;
-      brazier.add(bowl);
-
-      const bowlRim = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(0.46, 0.03, 10, 18)),
-        antiqueBrassMat,
+      // Warm softly lit glass core inside the wrought-iron gothic lantern (calibrated below bloom blow-out)
+      const bulbMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffd796,
+          emissive: 0xffbe66,
+          emissiveIntensity: 0.78,
+          roughness: 0.35,
+          metalness: 0.05,
+        }),
       );
-      bowlRim.rotation.x = Math.PI / 2;
-      bowlRim.position.y = 1.38;
-      brazier.add(bowlRim);
-
-      const coals = new THREE.Mesh(brazierCoalsGeo, coalsMat);
-      coals.position.y = 1.22;
-      brazier.add(coals);
-
-      const bFlameMat = trackMat(createFlameMaterial());
-      bFlameMat.uniforms.uSeed.value = i * 3.17;
-      bFlameMat.uniforms.uIntensity.value = 1.25;
-      brazierFlames.push(bFlameMat);
-
-      const bFlameA = new THREE.Mesh(brazierFlameGeo, bFlameMat);
-      bFlameA.position.y = 1.72;
-      const bFlameB = new THREE.Mesh(brazierFlameGeo, bFlameMat);
-      bFlameB.position.y = 1.72;
-      bFlameB.rotation.y = Math.PI / 2;
-      brazier.add(bFlameA, bFlameB);
+      const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.1, 10, 10)), bulbMat);
+      bulb.position.set(0, 4.72, 2.05);
+      bayGroup.add(bulb);
 
       if (enableExtraLights) {
-        const bLight = new THREE.PointLight(0xff9c48, 2.6, 11, 1.7);
-        bLight.position.set(0, 1.95, 0);
-        brazier.add(bLight);
-        brazierLights.push(bLight);
+        const lLight = new THREE.PointLight(0xffbf75, 1.35, 10.5, 1.5);
+        lLight.position.set(0, 4.35, 2.48);
+        bayGroup.add(lLight);
+        lanternLights.push(lLight);
       }
     }
 
@@ -369,233 +338,145 @@ export function buildGothicCouncilHall(
     const px = Math.cos(cornerAngle) * pierR;
     const pz = Math.sin(cornerAngle) * pierR;
 
-    const pier = new THREE.Mesh(pierGeo, darkStoneMat);
-    pier.position.set(px, floorY + wallHeight / 2, pz);
+    const pier = new THREE.Mesh(pierGeo, darkStoneTrimMat);
+    pier.position.set(px, SANCTUM_FLOOR_Y + wallHeight / 2, pz);
     group.add(pier);
 
-    const cap = new THREE.Mesh(pierCapGeo, darkStoneMat);
-    cap.position.set(px, floorY + wallHeight - 1.1, pz);
+    const cap = new THREE.Mesh(pierCapGeo, darkStoneTrimMat);
+    cap.position.set(px, SANCTUM_FLOOR_Y + wallHeight - 1.1, pz);
     group.add(cap);
 
-    const capRing = new THREE.Mesh(
-      trackGeo(new THREE.TorusGeometry(0.48, 0.032, 10, 8)),
-      antiqueBrassMat,
-    );
-    capRing.rotation.x = Math.PI / 2;
-    capRing.position.set(px, floorY + wallHeight - 1.32, pz);
-    group.add(capRing);
-
-    // Ribbed gothic ceiling arch strut sweeping inward to the central stone boss
     const ribCurve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(px * 0.96, floorY + wallHeight - 1.1, pz * 0.96),
-      new THREE.Vector3(px * 0.45, floorY + wallHeight + 0.65, pz * 0.45),
-      new THREE.Vector3(0, floorY + wallHeight + 0.45, 0),
+      new THREE.Vector3(px * 0.96, SANCTUM_FLOOR_Y + wallHeight - 1.1, pz * 0.96),
+      new THREE.Vector3(px * 0.45, SANCTUM_FLOOR_Y + wallHeight + 0.65, pz * 0.45),
+      new THREE.Vector3(0, SANCTUM_FLOOR_Y + wallHeight + 0.45, 0),
     );
     const rib = new THREE.Mesh(
       trackGeo(new THREE.TubeGeometry(ribCurve, 16, 0.16, 6, false)),
-      darkStoneMat,
+      darkStoneTrimMat,
     );
     group.add(rib);
   }
 
   // Vaulted Stone Ceiling Cap
   const ceilingCap = new THREE.Mesh(
-    trackGeo(new THREE.ConeGeometry(12.8, 2.5, 8, 1, true)),
-    darkStoneMat,
+    trackGeo(new THREE.ConeGeometry(12.2, 2.5, 8, 1, true)),
+    darkStoneTrimMat,
   );
   ceilingCap.rotation.y = Math.PI / 8;
-  ceilingCap.position.y = floorY + wallHeight - 0.1;
+  ceilingCap.position.y = SANCTUM_FLOOR_Y + wallHeight - 0.1;
   ceilingCap.material.side = THREE.BackSide;
   group.add(ceilingCap);
 
   // =========================================================================
-  // 4. Grand Hanging 12-Candle Wrought-Iron Ring Chandelier
+  // 4. REAL Multi-Tier Crystal & Brass Gothic Chandelier (Chandelier_03.glb)
   // =========================================================================
   const chandelierGroup = new THREE.Group();
-  chandelierGroup.position.set(0, 7.6, 0); // Pivot at ceiling boss so it sways realistically!
+  chandelierGroup.position.set(0, 7.15, 0);
   group.add(chandelierGroup);
 
-  const ringY = -4.05; // Hangs at y = 3.55m above table (framed majestically in upper Seated & Overview POV!)
-  const chandelierRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(1.92, 0.055, 12, 48)),
-    wroughtIronMat,
-  );
-  chandelierRing.rotation.x = Math.PI / 2;
-  chandelierRing.position.y = ringY;
-  chandelierGroup.add(chandelierRing);
+  const chandelierModel = addClonedAsset(assets.chandelier);
+  chandelierModel.scale.set(3.75, 3.65, 3.75);
+  chandelierModel.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material) {
+      const std = obj.material as THREE.MeshStandardMaterial;
+      if (std.emissive && std.name.toLowerCase().includes("bulb")) {
+        std.emissive.setHex(0xffd28a);
+        std.emissiveIntensity = 0.78;
+      }
+    }
+  });
+  chandelierGroup.add(chandelierModel);
 
-  const chandelierBrassTrim = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(1.92, 0.022, 10, 48)),
-    brassMat,
-  );
-  chandelierBrassTrim.rotation.x = Math.PI / 2;
-  chandelierBrassTrim.position.y = ringY + 0.045;
-  chandelierGroup.add(chandelierBrassTrim);
-
-  // 4 suspension iron rods from ceiling boss down to chandelier hoop
-  const chainGeo = trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 4.48, 6));
-  for (let c = 0; c < 4; c++) {
-    const a = (c * Math.PI) / 2 + Math.PI / 4;
-    const rod = new THREE.Mesh(chainGeo, wroughtIronMat);
-    const rx = Math.cos(a) * 0.96;
-    const rz = Math.sin(a) * 0.96;
-    rod.position.set(rx, ringY / 2, rz);
-    rod.lookAt(0, 0, 0);
-    rod.rotateX(Math.PI / 2);
-    chandelierGroup.add(rod);
-  }
-
-  // 12 tall flickering wax tapers around the iron chandelier
-  const chCupGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.06, 0.04, 10));
-  const chWaxGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.042, 0.28, 8));
-  const chFlameGeo = trackGeo(new THREE.PlaneGeometry(0.14, 0.24));
-  const chandelierFlames: THREE.ShaderMaterial[] = [];
-
-  for (let k = 0; k < 12; k++) {
-    const a = (k * Math.PI * 2) / 12;
-    const cx = Math.cos(a) * 1.92;
-    const cz = Math.sin(a) * 1.92;
-
-    const cup = new THREE.Mesh(chCupGeo, antiqueBrassMat);
-    cup.position.set(cx, ringY + 0.06, cz);
-    chandelierGroup.add(cup);
-
-    const taper = new THREE.Mesh(chWaxGeo, waxMat);
-    taper.position.set(cx, ringY + 0.21, cz);
-    chandelierGroup.add(taper);
-
-    const fMat = trackMat(createFlameMaterial());
-    fMat.uniforms.uSeed.value = 10 + k * 2.13;
-    chandelierFlames.push(fMat);
-
-    const fA = new THREE.Mesh(chFlameGeo, fMat);
-    fA.position.set(cx, ringY + 0.42, cz);
-    const fB = new THREE.Mesh(chFlameGeo, fMat);
-    fB.position.set(cx, ringY + 0.42, cz);
-    fB.rotation.y = Math.PI / 2;
-    chandelierGroup.add(fA, fB);
-  }
-
-  const chandelierLight = new THREE.PointLight(0xffcf82, 4.4, 15, 1.55);
-  chandelierLight.position.set(0, ringY - 0.15, 0);
-  chandelierGroup.add(chandelierLight);
+  // Mount the primary chandelier light cleanly beneath the crystal tiers on the static room root
+  // so illumination stays rock-steady with zero crystal over-exposure or specular wobble.
+  const chandelierLight = new THREE.PointLight(0xffd79b, 2.35, 16.5, 1.25);
+  chandelierLight.position.set(0, 3.35, 0);
+  group.add(chandelierLight);
 
   // =========================================================================
-  // 5. Massive Carved Walnut & Obsidian Marble Council Table + Astrolabe
+  // 5. REAL Carved Antique Mahogany Round Council Table (round_wooden_table_01.glb)
   // =========================================================================
-  const tableR = 2.98;
-  const tableTopGeo = trackGeo(new THREE.CylinderGeometry(tableR, tableR - 0.1, 0.18, 96));
-  const tableTopMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      map: tableTex.map,
-      roughnessMap: tableTex.roughnessMap,
-      bumpMap: tableTex.bumpMap,
-      bumpScale: 0.016,
-      roughness: 0.84,
-      metalness: 0.14,
-      clearcoat: 0.28,
-      clearcoatRoughness: 0.38,
-      reflectivity: 0.62,
+  const realTable = addClonedAsset(assets.roundTable);
+  realTable.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+      obj.material.roughness = Math.max(obj.material.roughness, 0.72);
+      obj.material.envMapIntensity = 0.7;
+    }
+  });
+  // Native radius 0.70m, height 1.004m -> scale to R=2.86m, H=0.86m so tabletop sits FLUSH at y = 0.0!
+  realTable.scale.set(SANCTUM_TABLE_RADIUS / 0.7, Math.abs(SANCTUM_FLOOR_Y) / 1.004, SANCTUM_TABLE_RADIUS / 0.7);
+  realTable.position.set(0, SANCTUM_FLOOR_Y, 0);
+  group.add(realTable);
+
+  // Delicate engraved obsidian & antique-gold astrolabe inlay disc resting flush on the mahogany surface
+  // Satin honed finish (no glossy clearcoat mirror blobs catching point-light glare)
+  const inlayMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: tableInlayTex.map,
+      roughnessMap: tableInlayTex.roughnessMap,
+      bumpMap: tableInlayTex.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.88,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.72,
     }),
   );
+  const inlayDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(2.58, 96)), inlayMat);
+  inlayDisc.rotation.x = -Math.PI / 2;
+  inlayDisc.position.y = 0.008;
+  inlayDisc.receiveShadow = true;
+  group.add(inlayDisc);
 
-  // Top surface sits cleanly at y = 0.0
-  const tableMesh = new THREE.Mesh(tableTopGeo, [walnutMat, tableTopMat, walnutMat]);
-  tableMesh.position.y = -0.09;
-  tableMesh.receiveShadow = true;
-  tableMesh.castShadow = true;
-  group.add(tableMesh);
-
-  // Sculpted walnut pedestal base & 4 heavy carved buttress legs standing on floor dais
-  const pedestalCore = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.95, 1.38, 0.64, 24)),
-    walnutMat,
-  );
-  pedestalCore.position.y = -0.46;
-  pedestalCore.receiveShadow = true;
-  group.add(pedestalCore);
-
-  const legGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.68, 1.05));
-  for (let l = 0; l < 4; l++) {
-    const a = (l * Math.PI) / 2 + Math.PI / 4;
-    const leg = new THREE.Mesh(legGeo, walnutMat);
-    leg.position.set(Math.cos(a) * 1.48, -0.45, Math.sin(a) * 1.48);
-    leg.rotation.y = -a + Math.PI / 2;
-    group.add(leg);
-  }
-
-  // Sculpted antique brass rim molding & 12 brass studs
-  const upperRim = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(tableR, 0.044, 14, 112)),
-    brassMat,
-  );
-  upperRim.rotation.x = Math.PI / 2;
-  upperRim.position.y = 0.005;
-  group.add(upperRim);
-
-  const lowerRim = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(tableR - 0.1, 0.028, 12, 96)),
-    antiqueBrassMat,
-  );
-  lowerRim.rotation.x = Math.PI / 2;
-  lowerRim.position.y = -0.175;
-  group.add(lowerRim);
-
-  const studGeo = trackGeo(new THREE.OctahedronGeometry(0.048, 0));
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI * 2) / 12;
-    const stud = new THREE.Mesh(studGeo, brassMat);
-    stud.position.set(Math.cos(a) * tableR, 0.025, Math.sin(a) * tableR);
-    stud.scale.set(1, 0.55, 1);
-    stud.rotation.y = -a;
-    group.add(stud);
-  }
-
-  // Concentric rotating machined brass astrolabe rings inlaid slightly above the tabletop
+  // Machined antique brass concentric astrolabe rings inlaid gently above the table
   const astrolabeOuterRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(2.74, 0.016, 10, 96)),
+    trackGeo(new THREE.TorusGeometry(2.58, 0.014, 10, 96)),
     antiqueBrassMat,
   );
   astrolabeOuterRing.rotation.x = Math.PI / 2;
-  astrolabeOuterRing.position.y = 0.015;
+  astrolabeOuterRing.position.y = 0.014;
   group.add(astrolabeOuterRing);
 
   const astrolabeMidRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(1.58, 0.014, 10, 84)),
+    trackGeo(new THREE.TorusGeometry(1.48, 0.012, 10, 84)),
     brassMat,
   );
   astrolabeMidRing.rotation.x = Math.PI / 2;
-  astrolabeMidRing.position.y = 0.018;
+  astrolabeMidRing.position.y = 0.016;
   group.add(astrolabeMidRing);
 
   const astrolabeInnerRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(1.02, 0.02, 12, 72)),
+    trackGeo(new THREE.TorusGeometry(0.96, 0.016, 12, 72)),
     brassMat,
   );
   astrolabeInnerRing.rotation.x = Math.PI / 2;
-  astrolabeInnerRing.position.y = 0.02;
+  astrolabeInnerRing.position.y = 0.018;
   group.add(astrolabeInnerRing);
 
   // =========================================================================
-  // 6. Central Fate Relic Socket, Countdown Ring & Levitating Crystal Core
+  // 6. Central Fate Relic, Countdown Ring & Live-Pivoting REAL Medieval Dagger
   // =========================================================================
-  const socket = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.84, 0.96, 0.09, 48)),
-    darkStoneMat,
-  );
-  socket.position.y = 0.035;
-  socket.receiveShadow = true;
-  group.add(socket);
-
   const countdownMat = trackMat(createCountdownArcMaterial());
-  const dialPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.78, 1.78)), countdownMat);
+  const dialPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.72, 1.72)), countdownMat);
   dialPlane.rotation.x = -Math.PI / 2;
-  dialPlane.position.y = 0.088;
+  dialPlane.position.y = 0.024;
   group.add(dialPlane);
 
+  // REAL Ornate Medieval Dagger resting on the table & rotating to point toward aimed targets!
+  const daggerPivot = new THREE.Group();
+  daggerPivot.position.set(0, 0.036, 0);
+  group.add(daggerPivot);
+
+  const daggerModel = addClonedAsset(assets.medievalDagger);
+  daggerModel.scale.setScalar(2.35);
+  daggerModel.rotation.x = Math.PI / 2; // Lay flat on table with blade pointing along +Z
+  daggerModel.position.set(0, 0, 0.85);
+  daggerPivot.add(daggerModel);
+
   const coreGroup = new THREE.Group();
-  coreGroup.position.set(0, 0.48, 0);
-  coreGroup.scale.setScalar(0.8);
+  coreGroup.position.set(0, 0.44, 0);
+  coreGroup.scale.setScalar(0.76);
   group.add(coreGroup);
 
   const crystalMat = trackMat(
@@ -618,7 +499,7 @@ export function buildGothicCouncilHall(
     new THREE.MeshStandardMaterial({
       color: 0xf6d487,
       emissive: 0xf0c975,
-      emissiveIntensity: 1.15,
+      emissiveIntensity: 1.12,
       roughness: 0.24,
       metalness: 0.4,
     }),
@@ -632,7 +513,7 @@ export function buildGothicCouncilHall(
       metalness: 0.94,
       roughness: 0.2,
       emissive: 0x473310,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.3,
     }),
   );
 
@@ -645,11 +526,11 @@ export function buildGothicCouncilHall(
   coreGimbalB.rotation.x = -Math.PI * 0.28;
   coreGroup.add(coreGimbalB);
 
-  // Drifting Low-Altitude Floor Mist swirling softly around the council table
+  // Drifting Low-Altitude Floor Mist swirling softly around the council table legs
   const mistMat = trackMat(createMistMaterial());
   const mistPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(16.5, 16.5)), mistMat);
   mistPlane.rotation.x = -Math.PI / 2;
-  mistPlane.position.y = floorY + 0.24;
+  mistPlane.position.y = SANCTUM_FLOOR_Y + 0.22;
   group.add(mistPlane);
 
   return {
@@ -658,10 +539,10 @@ export function buildGothicCouncilHall(
     windowGlassMat,
     godRayMat,
     chandelierGroup,
-    chandelierFlames,
     chandelierLight,
-    brazierFlames,
-    brazierLights,
+    lanternLights,
+    wallCandelabraFlames,
+    daggerPivot,
     astrolabeOuterRing,
     astrolabeMidRing,
     astrolabeInnerRing,
@@ -673,15 +554,11 @@ export function buildGothicCouncilHall(
     coreGimbalB,
     countdownMat,
     mistMat,
-    walnutTex,
     brassTex,
     dispose: () => {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
-      stoneTex.dispose();
-      floorTex.dispose();
-      walnutTex.dispose();
-      tableTex.dispose();
+      tableInlayTex.dispose();
       brassTex.dispose();
       windowTex.dispose();
     },

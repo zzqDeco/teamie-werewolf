@@ -6,7 +6,9 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ROLE_ARCANA, TAROT_BACK_IMAGE } from "../tarotArt";
 import type { Phase, Role, SeatView } from "../types";
-import { buildGothicCouncilHall } from "./GothicHallBuilder";
+import { loadSanctumAssets } from "./assetLoader";
+import type { SanctumAssetTemplates } from "./assetLoader";
+import { buildGothicCouncilHall, SANCTUM_FLOOR_Y } from "./GothicHallBuilder";
 import type { GothicHallRefs } from "./GothicHallBuilder";
 import { createEnamelCrestTexture, createSoftGlowTexture } from "./proceduralTextures";
 import { buildSeatedCouncilRigs } from "./SeatedFiguresBuilder";
@@ -55,6 +57,7 @@ export interface RoundtableSceneState {
 export interface RoundtableEngineCallbacks {
   onSeatClick: (seatNum: number) => void;
   onSeatHover?: (seatNum: number | null) => void;
+  onAssetsReady?: () => void;
   onContextLost?: () => void;
   getBadgeElement: (seatNum: number) => HTMLElement | null;
   getCoreElement: () => HTMLElement | null;
@@ -64,6 +67,7 @@ interface PhaseAtmosphere {
   bg: THREE.Color;
   fog: THREE.Color;
   fogDensity: number;
+  envIntensity: number;
   skyZenith: THREE.Color;
   skyHorizon: THREE.Color;
   moonColor: THREE.Color;
@@ -77,7 +81,7 @@ interface PhaseAtmosphere {
   rimColor: THREE.Color;
   rimIntensity: number;
   chandelierIntensity: number;
-  brazierIntensity: number;
+  lanternIntensity: number;
   coreColor: THREE.Color;
   mistColor: THREE.Color;
   mistOpacity: number;
@@ -87,147 +91,153 @@ interface PhaseAtmosphere {
 
 const PHASE_ATMOSPHERES: Record<Phase, PhaseAtmosphere> = {
   LOBBY: {
-    bg: new THREE.Color(0x0b0a12),
-    fog: new THREE.Color(0x0d0b14),
-    fogDensity: 0.032,
+    bg: new THREE.Color(0x0b0b12),
+    fog: new THREE.Color(0x0d0d16),
+    fogDensity: 0.02,
+    envIntensity: 0.5,
     skyZenith: new THREE.Color(0x0b1024),
-    skyHorizon: new THREE.Color(0x28213e),
+    skyHorizon: new THREE.Color(0x28223e),
     moonColor: new THREE.Color(0xf4deb0),
     nightFactor: 0.72,
-    windowGlow: new THREE.Color(0xb8a8e6),
-    windowGlowIntensity: 0.95,
-    godRayColor: new THREE.Color(0xe6c88a),
-    godRayOpacity: 0.16,
-    keyColor: new THREE.Color(0xffdfa6),
-    keyIntensity: 2.35,
-    rimColor: new THREE.Color(0xd9a85c),
-    rimIntensity: 1.45,
-    chandelierIntensity: 4.8,
-    brazierIntensity: 2.9,
+    windowGlow: new THREE.Color(0xb8ace6),
+    windowGlowIntensity: 0.82,
+    godRayColor: new THREE.Color(0xe6cc94),
+    godRayOpacity: 0.055,
+    keyColor: new THREE.Color(0xffe4b8),
+    keyIntensity: 1.65,
+    rimColor: new THREE.Color(0xd2aa68),
+    rimIntensity: 0.95,
+    chandelierIntensity: 2.35,
+    lanternIntensity: 1.35,
     coreColor: new THREE.Color(0xf0c975),
-    mistColor: new THREE.Color(0xc89f54),
-    mistOpacity: 0.12,
-    particleColor: new THREE.Color(0xf6d98e),
-    candleOuter: new THREE.Color(0xff9f42),
+    mistColor: new THREE.Color(0xb89658),
+    mistOpacity: 0.03,
+    particleColor: new THREE.Color(0xf4dca0),
+    candleOuter: new THREE.Color(0xffa64d),
   },
   NIGHT: {
-    bg: new THREE.Color(0x05060e),
-    fog: new THREE.Color(0x080916),
-    fogDensity: 0.044,
-    skyZenith: new THREE.Color(0x040716),
-    skyHorizon: new THREE.Color(0x16183a),
+    bg: new THREE.Color(0x060710),
+    fog: new THREE.Color(0x090b18),
+    fogDensity: 0.026,
+    envIntensity: 0.34,
+    skyZenith: new THREE.Color(0x050818),
+    skyHorizon: new THREE.Color(0x161b3a),
     moonColor: new THREE.Color(0xc8d8ff),
     nightFactor: 1.0,
-    windowGlow: new THREE.Color(0x8ea6ff),
-    windowGlowIntensity: 1.45,
-    godRayColor: new THREE.Color(0x88a2ff),
-    godRayOpacity: 0.28,
-    keyColor: new THREE.Color(0x8da6ff),
-    keyIntensity: 1.65,
-    rimColor: new THREE.Color(0xd9445b),
-    rimIntensity: 1.95,
-    chandelierIntensity: 1.75,
-    brazierIntensity: 1.8,
+    windowGlow: new THREE.Color(0x92aaff),
+    windowGlowIntensity: 1.05,
+    godRayColor: new THREE.Color(0x8fa8ff),
+    godRayOpacity: 0.085,
+    keyColor: new THREE.Color(0x9cb6ff),
+    keyIntensity: 1.38,
+    rimColor: new THREE.Color(0x7088cc),
+    rimIntensity: 1.0,
+    chandelierIntensity: 1.68,
+    lanternIntensity: 1.05,
     coreColor: new THREE.Color(0xa68cf8),
-    mistColor: new THREE.Color(0x6c52c9),
-    mistOpacity: 0.34,
-    particleColor: new THREE.Color(0xc5a2ff),
-    candleOuter: new THREE.Color(0xc270ff),
+    mistColor: new THREE.Color(0x6355b8),
+    mistOpacity: 0.05,
+    particleColor: new THREE.Color(0xc2b2ff),
+    candleOuter: new THREE.Color(0xffa84c),
   },
   DAY_ANNOUNCE: {
-    bg: new THREE.Color(0x120e15),
-    fog: new THREE.Color(0x141019),
-    fogDensity: 0.026,
-    skyZenith: new THREE.Color(0x28294a),
-    skyHorizon: new THREE.Color(0xa86c48),
+    bg: new THREE.Color(0x110e16),
+    fog: new THREE.Color(0x14111b),
+    fogDensity: 0.018,
+    envIntensity: 0.62,
+    skyZenith: new THREE.Color(0x282a4a),
+    skyHorizon: new THREE.Color(0xa6704c),
     moonColor: new THREE.Color(0xffe09c),
     nightFactor: 0.15,
-    windowGlow: new THREE.Color(0xffd796),
-    windowGlowIntensity: 1.65,
-    godRayColor: new THREE.Color(0xffda8c),
-    godRayOpacity: 0.3,
-    keyColor: new THREE.Color(0xffe8b8),
-    keyIntensity: 3.15,
-    rimColor: new THREE.Color(0xf0bd6a),
-    rimIntensity: 1.75,
-    chandelierIntensity: 5.2,
-    brazierIntensity: 2.4,
+    windowGlow: new THREE.Color(0xffda9e),
+    windowGlowIntensity: 1.08,
+    godRayColor: new THREE.Color(0xffdd98),
+    godRayOpacity: 0.085,
+    keyColor: new THREE.Color(0xffe8be),
+    keyIntensity: 2.05,
+    rimColor: new THREE.Color(0xe6ba74),
+    rimIntensity: 1.05,
+    chandelierIntensity: 2.6,
+    lanternIntensity: 1.25,
     coreColor: new THREE.Color(0xffdf8c),
-    mistColor: new THREE.Color(0xd9ae62),
-    mistOpacity: 0.1,
-    particleColor: new THREE.Color(0xffe6a6),
+    mistColor: new THREE.Color(0xd1ab68),
+    mistOpacity: 0.025,
+    particleColor: new THREE.Color(0xffe8b0),
     candleOuter: new THREE.Color(0xffa748),
   },
   DAY_SPEECH: {
     bg: new THREE.Color(0x0f0d16),
-    fog: new THREE.Color(0x120f19),
-    fogDensity: 0.028,
+    fog: new THREE.Color(0x12101a),
+    fogDensity: 0.019,
+    envIntensity: 0.56,
     skyZenith: new THREE.Color(0x242848),
-    skyHorizon: new THREE.Color(0x8c6348),
+    skyHorizon: new THREE.Color(0x8a664c),
     moonColor: new THREE.Color(0xffe4a8),
     nightFactor: 0.12,
-    windowGlow: new THREE.Color(0xf5cfa0),
-    windowGlowIntensity: 1.45,
-    godRayColor: new THREE.Color(0xf7d48e),
-    godRayOpacity: 0.24,
-    keyColor: new THREE.Color(0xffe2ac),
-    keyIntensity: 2.75,
-    rimColor: new THREE.Color(0xe6b663),
-    rimIntensity: 1.65,
-    chandelierIntensity: 4.5,
-    brazierIntensity: 2.6,
+    windowGlow: new THREE.Color(0xf5d2a4),
+    windowGlowIntensity: 1.0,
+    godRayColor: new THREE.Color(0xf7d898),
+    godRayOpacity: 0.07,
+    keyColor: new THREE.Color(0xffe4b4),
+    keyIntensity: 1.85,
+    rimColor: new THREE.Color(0xdeb36e),
+    rimIntensity: 1.0,
+    chandelierIntensity: 2.4,
+    lanternIntensity: 1.3,
     coreColor: new THREE.Color(0xf4d282),
-    mistColor: new THREE.Color(0xcba258),
-    mistOpacity: 0.09,
-    particleColor: new THREE.Color(0xf8db95),
-    candleOuter: new THREE.Color(0xff9e3d),
+    mistColor: new THREE.Color(0xc4a05e),
+    mistOpacity: 0.025,
+    particleColor: new THREE.Color(0xf8de9c),
+    candleOuter: new THREE.Color(0xffa244),
   },
   DAY_VOTE: {
-    bg: new THREE.Color(0x11080d),
-    fog: new THREE.Color(0x140a10),
-    fogDensity: 0.036,
-    skyZenith: new THREE.Color(0x180b18),
-    skyHorizon: new THREE.Color(0x6e1f2d),
-    moonColor: new THREE.Color(0xff6b7a),
-    nightFactor: 0.6,
-    windowGlow: new THREE.Color(0xe86e7e),
-    windowGlowIntensity: 1.35,
-    godRayColor: new THREE.Color(0xe85a6a),
-    godRayOpacity: 0.25,
-    keyColor: new THREE.Color(0xffcba0),
-    keyIntensity: 2.4,
-    rimColor: new THREE.Color(0xe6485b),
-    rimIntensity: 2.45,
-    chandelierIntensity: 3.1,
-    brazierIntensity: 3.4,
-    coreColor: new THREE.Color(0xe85668),
-    mistColor: new THREE.Color(0xc23c52),
-    mistOpacity: 0.24,
-    particleColor: new THREE.Color(0xff967d),
-    candleOuter: new THREE.Color(0xff6a4a),
+    bg: new THREE.Color(0x100a10),
+    fog: new THREE.Color(0x130c12),
+    fogDensity: 0.024,
+    envIntensity: 0.42,
+    skyZenith: new THREE.Color(0x1a0e1d),
+    skyHorizon: new THREE.Color(0x6c2836),
+    moonColor: new THREE.Color(0xff848e),
+    nightFactor: 0.55,
+    windowGlow: new THREE.Color(0xe6848e),
+    windowGlowIntensity: 0.96,
+    godRayColor: new THREE.Color(0xe67c86),
+    godRayOpacity: 0.07,
+    keyColor: new THREE.Color(0xffd2a8),
+    keyIntensity: 1.62,
+    rimColor: new THREE.Color(0xd4856e),
+    rimIntensity: 1.15,
+    chandelierIntensity: 2.05,
+    lanternIntensity: 1.4,
+    coreColor: new THREE.Color(0xe85e6f),
+    mistColor: new THREE.Color(0xb04c5e),
+    mistOpacity: 0.04,
+    particleColor: new THREE.Color(0xffb49a),
+    candleOuter: new THREE.Color(0xff8654),
   },
   GAME_OVER: {
-    bg: new THREE.Color(0x0d0b14),
-    fog: new THREE.Color(0x0f0d18),
-    fogDensity: 0.028,
+    bg: new THREE.Color(0x0d0c15),
+    fog: new THREE.Color(0x100e19),
+    fogDensity: 0.02,
+    envIntensity: 0.58,
     skyZenith: new THREE.Color(0x182040),
     skyHorizon: new THREE.Color(0x4c6858),
     moonColor: new THREE.Color(0xffe8a6),
     nightFactor: 0.35,
-    windowGlow: new THREE.Color(0xa6f0c8),
-    windowGlowIntensity: 1.5,
-    godRayColor: new THREE.Color(0x9be8bd),
-    godRayOpacity: 0.26,
-    keyColor: new THREE.Color(0xffe9b5),
-    keyIntensity: 3.0,
-    rimColor: new THREE.Color(0x7ce0a8),
-    rimIntensity: 2.0,
-    chandelierIntensity: 5.5,
-    brazierIntensity: 2.8,
+    windowGlow: new THREE.Color(0xa6ecc8),
+    windowGlowIntensity: 1.02,
+    godRayColor: new THREE.Color(0x9be2bc),
+    godRayOpacity: 0.075,
+    keyColor: new THREE.Color(0xffe9bc),
+    keyIntensity: 1.95,
+    rimColor: new THREE.Color(0x82d6a8),
+    rimIntensity: 1.1,
+    chandelierIntensity: 2.55,
+    lanternIntensity: 1.3,
     coreColor: new THREE.Color(0x7ce0a8),
-    mistColor: new THREE.Color(0x62c48c),
-    mistOpacity: 0.2,
-    particleColor: new THREE.Color(0xffe8a3),
+    mistColor: new THREE.Color(0x62b88a),
+    mistOpacity: 0.035,
+    particleColor: new THREE.Color(0xffeaa8),
     candleOuter: new THREE.Color(0xffbe5c),
   },
 };
@@ -254,13 +264,14 @@ export class RoundtableEngine {
   private finishPass: ShaderPass | null = null;
 
   private envHandle: { envMap: THREE.Texture; dispose: () => void };
-  private hall: GothicHallRefs;
+  private hdriRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private assets: SanctumAssetTemplates | null = null;
+  private hall: GothicHallRefs | null = null;
   private glowTex: THREE.CanvasTexture;
   private roleTextures = new Map<string, THREE.Texture>();
   private enamelTextures = new Map<string, THREE.CanvasTexture>();
   private textureLoader = new THREE.TextureLoader();
 
-  // Dynamic Effect Resources
   private disposableGeos: THREE.BufferGeometry[] = [];
   private disposableMats: THREE.Material[] = [];
 
@@ -283,7 +294,7 @@ export class RoundtableEngine {
   private particlePhases!: Float32Array;
   private particleCount = 190;
 
-  // Seated Figures & Gothic Chairs
+  // Seated Figures & Real Carved ArmChairs
   private seatsGroup = new THREE.Group();
   private seatsBuild: SeatsBuildResult | null = null;
   private seatRigs = new Map<number, SeatedPlayerRig>();
@@ -300,15 +311,14 @@ export class RoundtableEngine {
   private clock = new THREE.Clock();
   private elapsed = 0;
 
-  // Camera Director (Smooth interpolation between First-Person Seated POV & Elevated Hall Overview)
-  private currentCamPos = new THREE.Vector3(0, 4.8, 7.6);
-  private targetCamPos = new THREE.Vector3(0, 4.8, 7.6);
-  private currentLookAt = new THREE.Vector3(0, 0.45, 0);
-  private targetLookAt = new THREE.Vector3(0, 0.45, 0);
-  private currentFov = 46;
-  private targetFov = 46;
+  // Camera Director
+  private currentCamPos = new THREE.Vector3(0, 4.4, 7.6);
+  private targetCamPos = new THREE.Vector3(0, 4.4, 7.6);
+  private currentLookAt = new THREE.Vector3(0, 0.72, 0);
+  private targetLookAt = new THREE.Vector3(0, 0.72, 0);
+  private currentFov = 48;
+  private targetFov = 48;
 
-  // User camera offsets (orbit in overview, head-look in seated POV)
   private overviewAzimuth = 0;
   private overviewPolar = OVERVIEW_BASE_POLAR;
   private seatedYawOffset = 0;
@@ -316,17 +326,20 @@ export class RoundtableEngine {
   private pointerParallax = new THREE.Vector2(0, 0);
   private smoothParallax = new THREE.Vector2(0, 0);
 
-  // Live damped atmosphere state
-  private curBg = new THREE.Color(0x0b0a12);
-  private curFog = new THREE.Color(0x0d0b14);
+  // Live damped atmosphere state (separate steady base intensities so lights never compound/strobe)
+  private curBg = new THREE.Color(0x0b0b12);
+  private curFog = new THREE.Color(0x0d0d16);
   private curCoreCol = new THREE.Color(0xf0c975);
-  private curMistCol = new THREE.Color(0xc89f54);
-  private curMistOpacity = 0.12;
+  private curMistCol = new THREE.Color(0xb89658);
+  private curMistOpacity = 0.03;
+  private curChandelierBase = 2.35;
+  private curLanternBase = 1.35;
   private curBeamOpacity = 0;
   private curBeamPos = new THREE.Vector3(0, 0, 0);
   private curAimOpacity = 0;
+  private currentDaggerYaw = 0;
 
-  // Pointer interaction (short click selects seat; drag looks around / orbits)
+  // Pointer interaction
   private raycaster = new THREE.Raycaster();
   private pointerNdc = new THREE.Vector2();
   private hoveredSeat: number | null = null;
@@ -335,11 +348,10 @@ export class RoundtableEngine {
   private downPos = new THREE.Vector2();
   private lastDragPos = new THREE.Vector2();
 
-  // Temp vectors for zero-GC animation frames
   private tmpVec = new THREE.Vector3();
   private tmpVec2 = new THREE.Vector3();
+  private tmpDeadCol = new THREE.Color(0x3a3742);
 
-  // Listeners
   private resizeObserver: ResizeObserver | null = null;
   private boundOnPointerMove: (e: PointerEvent) => void;
   private boundOnPointerDown: (e: PointerEvent) => void;
@@ -357,6 +369,7 @@ export class RoundtableEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.quality = initialState.quality;
+    this.state = initialState;
 
     const rect = container.getBoundingClientRect();
     this.width = Math.max(240, rect.width || 400);
@@ -370,7 +383,7 @@ export class RoundtableEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = this.quality === "ultra";
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(this.getTargetDpr());
@@ -379,32 +392,28 @@ export class RoundtableEngine {
     this.renderer.domElement.setAttribute("aria-hidden", "true");
     container.appendChild(this.renderer.domElement);
 
-    // 2. Scene, Fog & Procedural Offline HDR Studio IBL
+    // 2. Scene, Fog & Fallback Studio IBL (upgraded to real Abbey Cloister HDRI once loaded!)
     this.scene = new THREE.Scene();
     this.scene.background = this.curBg.clone();
-    this.scene.fog = new THREE.FogExp2(this.curFog.getHex(), 0.032);
+    this.scene.fog = new THREE.FogExp2(this.curFog.getHex(), 0.028);
 
     this.envHandle = createArcaneStudioEnv(this.renderer);
     this.scene.environment = this.envHandle.envMap;
-    this.scene.environmentIntensity = 1.05;
+    this.scene.environmentIntensity = 0.56;
 
     // 3. Camera
-    this.camera = new THREE.PerspectiveCamera(46, this.width / this.height, 0.15, 65);
+    this.camera = new THREE.PerspectiveCamera(48, this.width / this.height, 0.15, 65);
 
-    // 4. Preload local Tarot artwork textures + soft particle sprite
+    // 4. Preload local Tarot artwork textures + particle sprite
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.glowTex = createSoftGlowTexture();
     this.preloadTarotTextures(maxAniso);
 
-    // 5. Build Complete 360° Gothic Cathedral Council Hall
-    this.hall = buildGothicCouncilHall(maxAniso, this.quality === "ultra");
-    this.scene.add(this.hall.group);
-
-    // 6. Core Architectural Lighting Rig
-    this.ambientLight = new THREE.HemisphereLight(0xa49de2, 0x1a1420, 0.72);
+    // 5. Core Architectural Lighting Rig (clean, steady studio-balanced cathedral light)
+    this.ambientLight = new THREE.HemisphereLight(0xa4add8, 0x1e1a28, 0.56);
     this.scene.add(this.ambientLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xffdfa6, 2.35);
+    this.keyLight = new THREE.DirectionalLight(0xffe4b8, 1.65);
     this.keyLight.position.set(-4.5, 8.2, 5.0);
     this.keyLight.castShadow = this.quality === "ultra";
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -418,34 +427,58 @@ export class RoundtableEngine {
     this.keyLight.shadow.normalBias = 0.025;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xd9a85c, 1.45);
+    this.rimLight = new THREE.DirectionalLight(0xd2aa68, 0.95);
     this.rimLight.position.set(5.2, 5.6, -6.2);
     this.scene.add(this.rimLight);
 
-    this.coreLight = new THREE.PointLight(0xf0c975, 1.35, 8.5, 1.75);
-    this.coreLight.position.set(0, 0.85, 0);
+    this.coreLight = new THREE.PointLight(0xf0c975, 0.65, 5.8, 2.0);
+    this.coreLight.position.set(0, 0.78, 0);
     this.scene.add(this.coreLight);
 
-    this.speakerLight = new THREE.PointLight(0xffe19c, 0, 6.2, 1.6);
+    this.speakerLight = new THREE.PointLight(0xffe19c, 0, 5.5, 1.8);
     this.speakerLight.position.set(0, 2.4, 0);
     this.scene.add(this.speakerLight);
 
-    // 7. Build Volumetric Speaker Beam, Aim Arc & Floating Cathedral Dust Motes
+    // 6. Dynamic Effects & Seats Root
     this.buildDynamicEffects();
     this.scene.add(this.seatsGroup);
 
-    // 8. Build Selective Bloom Post-Processing Pipeline
+    // 7. Selective Bloom Post-Processing Pipeline
     this.rebuildComposer();
 
-    // 9. Sync initial state & snap initial camera cleanly without jarring fly-in on first frame
-    this.updateState(initialState);
-    this.computeTargetCamera();
-    this.currentCamPos.copy(this.targetCamPos);
-    this.currentLookAt.copy(this.targetLookAt);
-    this.currentFov = this.targetFov;
-    this.applyCamera();
+    // 8. Asynchronously load all 12 real Poly Haven CC0 photogrammetry GLBs + scanned PBR maps + HDRI!
+    void loadSanctumAssets(maxAniso)
+      .then((loaded) => {
+        if (this.disposed) return;
+        this.assets = loaded;
 
-    // 10. Events & ResizeObserver
+        // Bake real Poly Haven Abbey Cloister HDRI into PMREM environment map for photorealistic reflections!
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        pmrem.compileEquirectangularShader();
+        this.hdriRenderTarget = pmrem.fromEquirectangular(loaded.envEquirect);
+        pmrem.dispose();
+        this.scene.environment = this.hdriRenderTarget.texture;
+
+        this.hall = buildGothicCouncilHall(loaded, maxAniso, this.quality === "ultra");
+        this.scene.add(this.hall.group);
+
+        if (this.state) {
+          this.updateState(this.state);
+          this.computeTargetCamera();
+          this.currentCamPos.copy(this.targetCamPos);
+          this.currentLookAt.copy(this.targetLookAt);
+          this.currentFov = this.targetFov;
+          this.applyCamera();
+        }
+        this.callbacks.onAssetsReady?.();
+      })
+      .catch(() => {
+        if (!this.disposed) {
+          this.callbacks.onContextLost?.();
+        }
+      });
+
+    // 9. Listeners
     this.boundOnPointerMove = this.onPointerMove.bind(this);
     this.boundOnPointerDown = this.onPointerDown.bind(this);
     this.boundOnPointerUp = this.onPointerUp.bind(this);
@@ -495,34 +528,31 @@ export class RoundtableEngine {
   }
 
   private buildDynamicEffects() {
-    // Volumetric cathedral spotlight beam illuminating active speaker
     this.beamMat = createVolumetricBeamMaterial();
     this.disposableMats.push(this.beamMat);
     const beamGeo = new THREE.CylinderGeometry(0.24, 1.18, 6.2, 32, 1, true);
     beamGeo.translate(0, 3.1, 0);
     this.disposableGeos.push(beamGeo);
     this.beamMesh = new THREE.Mesh(beamGeo, this.beamMat);
-    this.beamMesh.position.y = -0.82;
+    this.beamMesh.position.y = SANCTUM_FLOOR_Y;
     this.beamMesh.visible = false;
     this.scene.add(this.beamMesh);
 
-    // Glowing Bezier aiming arc material
     this.aimArcMat = createAimArcMaterial();
     this.disposableMats.push(this.aimArcMat);
 
-    // Floating Cathedral Dust / Arcane Sparks filling the entire hall
-    this.particleCount = this.quality === "ultra" ? 190 : 96;
+    this.particleCount = this.quality === "ultra" ? 42 : 24;
     const positions = new Float32Array(this.particleCount * 3);
     this.particleSpeeds = new Float32Array(this.particleCount);
     this.particlePhases = new Float32Array(this.particleCount);
 
     for (let i = 0; i < this.particleCount; i++) {
-      const r = 0.6 + Math.random() * 8.2;
+      const r = 2.6 + Math.random() * 6.4;
       const a = Math.random() * Math.PI * 2;
       positions[i * 3] = Math.cos(a) * r;
-      positions[i * 3 + 1] = -0.6 + Math.random() * 6.4;
+      positions[i * 3 + 1] = 0.8 + Math.random() * 4.8;
       positions[i * 3 + 2] = Math.sin(a) * r;
-      this.particleSpeeds[i] = 0.12 + Math.random() * 0.24;
+      this.particleSpeeds[i] = 0.06 + Math.random() * 0.12;
       this.particlePhases[i] = Math.random() * Math.PI * 2;
     }
 
@@ -531,11 +561,11 @@ export class RoundtableEngine {
     this.disposableGeos.push(pGeo);
 
     this.particleMat = new THREE.PointsMaterial({
-      size: 0.11,
+      size: 0.036,
       map: this.glowTex,
-      color: 0xf6d98e,
+      color: 0xf4dca0,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.24,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       sizeAttenuation: true,
@@ -547,6 +577,7 @@ export class RoundtableEngine {
   }
 
   private rebuildSeats(totalSlots: number) {
+    if (!this.assets || !this.hall) return;
     if (this.seatsBuild) {
       this.seatsBuild.dispose();
       this.seatsBuild = null;
@@ -560,7 +591,7 @@ export class RoundtableEngine {
     const built = buildSeatedCouncilRigs(
       this.seatsGroup,
       totalSlots,
-      this.hall.walnutTex,
+      this.assets,
       this.hall.brassTex,
       this.roleTextures.get("BACK") ?? null,
     );
@@ -598,9 +629,9 @@ export class RoundtableEngine {
     const rig = this.seatRigs.get(aimedSeat);
     if (!rig) return;
 
-    const start = new THREE.Vector3(0, 0.52, 0);
+    const start = new THREE.Vector3(0, 0.48, 0);
     const end = new THREE.Vector3(rig.seatWorldPos.x, 0.42, rig.seatWorldPos.z);
-    const mid = new THREE.Vector3(end.x * 0.52, 1.48, end.z * 0.52);
+    const mid = new THREE.Vector3(end.x * 0.52, 1.44, end.z * 0.52);
     const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
     const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.025, 8, false);
 
@@ -611,7 +642,11 @@ export class RoundtableEngine {
 
   private isSeatedPOVActive(): boolean {
     if (!this.state) return false;
-    return this.state.cameraMode === "seated" && this.state.mySeat !== undefined && this.seatRigs.has(this.state.mySeat);
+    return (
+      this.state.cameraMode === "seated" &&
+      this.state.mySeat !== undefined &&
+      this.seatRigs.has(this.state.mySeat)
+    );
   }
 
   public updateState(next: RoundtableSceneState) {
@@ -628,11 +663,12 @@ export class RoundtableEngine {
       this.rebuildComposer();
     }
 
+    if (!this.assets || !this.hall) return;
+
     if (next.totalSlots !== this.currentTotalSlots) {
       this.rebuildSeats(next.totalSlots);
     }
 
-    // Reset user look offsets when switching POV mode or newly sitting down
     if (next.cameraMode !== prevCamMode || next.mySeat !== prevSeatedSeat) {
       this.seatedYawOffset = 0;
       this.seatedPitchOffset = 0;
@@ -650,41 +686,42 @@ export class RoundtableEngine {
       const isHovered = this.hoveredSeat === item.seatNum && item.interactive;
       const isOwnChairInSeatedPov = seatedPov && next.mySeat === item.seatNum;
 
-      // Hide own gothic chair, figure & foreground plaque back when sitting in that chair in Seated POV!
+      // Hide own armchair, sculpted bust & upright plaque/easel when sitting inside that seat!
       rig.chairGroup.visible = !isOwnChairInSeatedPov;
       rig.figureGroup.visible = !isEmpty && !isOwnChairInSeatedPov;
       rig.plaquePivot.visible = !isOwnChairInSeatedPov;
+      rig.easelMesh.visible = !isOwnChairInSeatedPov;
 
-      // Chair slides slightly outward when empty, tucked cleanly to table when seated
       rig.targetChairPull = isEmpty ? 0.42 : 0.0;
 
-      // Cloaked figure dramatic posture & glowing eyes
+      // Sculpted classical council bust posture, stone patina & emissive spotlight response
       if (!isAlive && !isEmpty) {
-        // Eliminated: slumped quietly back with extinguished eyes & rising smoke wisp
-        rig.targetLean = -0.34;
-        rig.eyeLeftMat.color.setHex(0x16141d);
-        rig.eyeRightMat.color.setHex(0x16141d);
-        rig.cloakMat.emissive.setHex(0x000000);
-        rig.cloakMat.emissiveIntensity = 0;
+        rig.targetLean = -0.24;
+        rig.targetGobletTip = Math.PI * 0.48; // Knocked-over gold goblet signals elimination!
+        for (const bm of rig.bustMaterials) {
+          bm.color.copy(this.tmpDeadCol);
+          bm.emissive.setHex(0x000000);
+          bm.emissiveIntensity = 0;
+        }
       } else {
-        rig.targetLean = item.isSpeaking ? 0.16 : item.isAimed ? 0.07 : isHovered ? 0.04 : 0;
-        const eyeCol =
-          item.showPortrait && item.knownRole === "WEREWOLF"
-            ? 0xff5a6e
-            : item.isSpeaking
-              ? 0xfff0b8
-              : item.isAimed
-                ? item.isDangerAim
-                  ? 0xff6b7c
-                  : 0xffe49e
-                : 0xe6c87e;
-        rig.eyeLeftMat.color.setHex(eyeCol);
-        rig.eyeRightMat.color.setHex(eyeCol);
-        rig.cloakMat.emissive.setHex(item.isAimed ? (item.isDangerAim ? 0x3b0c15 : 0x2f230a) : item.isSpeaking ? 0x261d0b : 0x000000);
-        rig.cloakMat.emissiveIntensity = item.isAimed || item.isSpeaking ? 0.5 : 0;
+        rig.targetLean = item.isSpeaking ? 0.12 : item.isAimed ? 0.06 : isHovered ? 0.03 : 0;
+        rig.targetGobletTip = 0;
+        for (const bm of rig.bustMaterials) {
+          bm.color.copy(rig.baseBustTint);
+          if (item.isAimed) {
+            bm.emissive.setHex(item.isDangerAim ? 0x52121d : 0x45320f);
+            bm.emissiveIntensity = 0.52;
+          } else if (item.isSpeaking) {
+            bm.emissive.setHex(0x3f2e0e);
+            bm.emissiveIntensity = 0.44;
+          } else {
+            bm.emissive.setHex(0x000000);
+            bm.emissiveIntensity = 0;
+          }
+        }
       }
 
-      // Standing tabletop plaque tilt & personal candlestick flame / smoke state
+      // Standing tabletop plaque tilt & candlestick flame / extinguished smoke wisp
       rig.targetPlaqueTilt = isEmpty
         ? -0.62
         : !isAlive
@@ -694,10 +731,14 @@ export class RoundtableEngine {
             : -0.26;
 
       rig.candleGroup.visible = !isEmpty;
-      rig.candleWax.scale.y = isAlive ? 1.0 : 0.46;
-      rig.candleWax.position.y = isAlive ? 0.14 : 0.08;
-      rig.targetFlameIntensity = isEmpty ? 0 : isAlive ? (item.isSpeaking || item.isAimed ? 1.42 : 1.05) : 0;
-      rig.targetSmokeOpacity = !isEmpty && !isAlive ? 0.44 : 0;
+      rig.gobletGroup.visible = !isEmpty;
+      rig.targetFlameIntensity = isEmpty ? 0 : isAlive ? (item.isSpeaking || item.isAimed ? 1.05 : 0.85) : 0;
+      rig.targetSmokeOpacity = !isEmpty && !isAlive ? 0.36 : 0;
+
+      for (const fm of rig.candleBuiltInFlameMats) {
+        fm.visible = isAlive && !isEmpty;
+        fm.emissiveIntensity = isAlive ? 0.72 : 0;
+      }
 
       // Tabletop rune ring emphasis
       if (item.isAimed) {
@@ -718,7 +759,7 @@ export class RoundtableEngine {
         rig.runeMat.opacity = isHovered ? 0.62 : isEmpty ? 0.08 : 0.22;
       }
 
-      // Tabletop plaque face artwork (Tarot portrait when revealed, else cloisonné enamel crest)
+      // Tabletop plaque face artwork
       const desiredKey =
         item.showPortrait && item.knownRole
           ? `ROLE:${item.knownRole}:${isAlive ? 1 : 0}`
@@ -759,12 +800,6 @@ export class RoundtableEngine {
     this.hall.countdownMat.uniforms.uOpacity.value = next.showTimer ? 0.96 : 0.42;
   }
 
-  /**
-   * Computes camera target position, look-at point, and dynamic FOV for:
-   * 1) Seated First-Person POV: seated directly in `mySeat`, gazing across the candlelit council
-   *    table at the opposite cloaked councilors, chandelier, and moonlit cathedral windows.
-   * 2) Elevated Hall Overview: dramatic 3/4 panoramic orbit staying comfortably inside the 11.4m stone hall.
-   */
   private computeTargetCamera() {
     const aspect = this.width / Math.max(1, this.height);
     const isPortrait = aspect < 0.92;
@@ -775,16 +810,14 @@ export class RoundtableEngine {
       const cosA = Math.cos(a);
       const sinA = Math.sin(a);
 
-      // Elevated seated over-the-shoulder perspective: sees ALL opposite & flanking cloaked players,
-      // the candlelit table, glowing tall stained-glass arches, AND the hanging 12-candle iron chandelier!
-      const camR = isPortrait ? 5.85 : 5.35;
-      const camY = isPortrait ? 2.65 : 2.34;
+      const camR = isPortrait ? 5.65 : 5.2;
+      const camY = isPortrait ? 2.55 : 2.24;
       this.targetCamPos.set(cosA * camR, camY, sinA * camR);
 
       const baseLookYaw = Math.atan2(-cosA, -sinA);
       const yaw = baseLookYaw + this.seatedYawOffset - this.smoothParallax.x * 0.15;
       const pitch = THREE.MathUtils.clamp(
-        -0.26 + this.seatedPitchOffset - this.smoothParallax.y * 0.08,
+        -0.25 + this.seatedPitchOffset - this.smoothParallax.y * 0.08,
         -0.54,
         0.38,
       );
@@ -800,7 +833,6 @@ export class RoundtableEngine {
       return;
     }
 
-    // Elevated Hall Overview POV (cinematic 28° cathedral diorama showing table + seated figures + stained-glass windows + chandelier!)
     const baseAz = this.overviewAzimuth + this.smoothParallax.x * 0.14;
     const pol = THREE.MathUtils.clamp(
       this.overviewPolar + this.smoothParallax.y * 0.08,
@@ -808,7 +840,7 @@ export class RoundtableEngine {
       OVERVIEW_MAX_POLAR,
     );
 
-    const dist = isPortrait ? 9.6 : aspect < 1.35 ? 8.8 : 8.1;
+    const dist = isPortrait ? 9.3 : aspect < 1.35 ? 8.5 : 7.8;
     this.targetCamPos.set(
       Math.sin(baseAz) * Math.sin(pol) * dist,
       Math.cos(pol) * dist + 0.55,
@@ -845,15 +877,16 @@ export class RoundtableEngine {
 
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(this.width, this.height),
-      0.35,
-      0.52,
-      0.85,
+      0.14,
+      0.3,
+      1.08,
     );
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
 
     const finishPass = new ShaderPass(CinematicFinishShader);
-    finishPass.uniforms.uVignetteStrength.value = 0.34;
+    finishPass.uniforms.uVignetteStrength.value = 0.22;
+    finishPass.uniforms.uGrainAmount.value = 0.0;
     composer.addPass(finishPass);
 
     this.composer = composer;
@@ -927,7 +960,6 @@ export class RoundtableEngine {
       }
       if (this.isDraggingCamera) {
         if (this.isSeatedPOVActive()) {
-          // Turn head smoothly left/right & slightly up/down inside the gothic chamber
           this.seatedYawOffset = THREE.MathUtils.clamp(
             this.seatedYawOffset + dx * 0.0065,
             -1.08,
@@ -1022,8 +1054,6 @@ export class RoundtableEngine {
         continue;
       }
 
-      // In Seated POV, float the nameplate cleanly above the hooded figure's head;
-      // in Overview POV, float near the tabletop station / chair crest
       if (seatedPov) {
         this.tmpVec.copy(rig.badgeAnchor);
       } else {
@@ -1075,10 +1105,15 @@ export class RoundtableEngine {
         ? new THREE.Color(0xef485c)
         : mood.coreColor;
 
-    // 1. Living Cathedral Atmosphere Interpolation (Sky, Windows, God-Rays, Chandelier, Braziers, Mist)
+    // 1. Atmosphere & HDRI Environment Intensity Interpolation
     this.curBg.lerp(mood.bg, slowDamp);
     this.curFog.lerp(mood.fog, slowDamp);
     this.scene.background = this.curBg;
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(
+      this.scene.environmentIntensity,
+      mood.envIntensity,
+      slowDamp,
+    );
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.copy(this.curFog);
       this.scene.fog.density = THREE.MathUtils.lerp(
@@ -1087,31 +1122,6 @@ export class RoundtableEngine {
         slowDamp,
       );
     }
-
-    this.hall.skyMat.uniforms.uTime.value = this.elapsed;
-    this.hall.skyMat.uniforms.uZenithColor.value.lerp(mood.skyZenith, slowDamp);
-    this.hall.skyMat.uniforms.uHorizonColor.value.lerp(mood.skyHorizon, slowDamp);
-    this.hall.skyMat.uniforms.uMoonColor.value.lerp(mood.moonColor, slowDamp);
-    this.hall.skyMat.uniforms.uNightFactor.value = THREE.MathUtils.lerp(
-      this.hall.skyMat.uniforms.uNightFactor.value,
-      mood.nightFactor,
-      slowDamp,
-    );
-
-    this.hall.windowGlassMat.emissive.lerp(mood.windowGlow, slowDamp);
-    this.hall.windowGlassMat.emissiveIntensity = THREE.MathUtils.lerp(
-      this.hall.windowGlassMat.emissiveIntensity,
-      mood.windowGlowIntensity,
-      slowDamp,
-    );
-
-    this.hall.godRayMat.uniforms.uTime.value = this.elapsed;
-    this.hall.godRayMat.uniforms.uColor.value.lerp(mood.godRayColor, slowDamp);
-    this.hall.godRayMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(
-      this.hall.godRayMat.uniforms.uOpacity.value,
-      mood.godRayOpacity,
-      slowDamp,
-    );
 
     this.keyLight.color.lerp(mood.keyColor, slowDamp);
     this.keyLight.intensity = THREE.MathUtils.lerp(
@@ -1126,94 +1136,130 @@ export class RoundtableEngine {
       slowDamp,
     );
 
-    // Chandelier gentle cathedral pendulum sway + organic candlelight flicker
-    this.hall.chandelierGroup.rotation.z = Math.sin(this.elapsed * 0.48) * 0.014;
-    this.hall.chandelierGroup.rotation.x = Math.cos(this.elapsed * 0.37) * 0.011;
-    const flicker = 1 + Math.sin(this.elapsed * 9.3) * 0.04 + Math.sin(this.elapsed * 16.7) * 0.025;
-    this.hall.chandelierLight.intensity =
-      THREE.MathUtils.lerp(this.hall.chandelierLight.intensity, mood.chandelierIntensity, slowDamp) *
-      flicker;
+    if (this.hall) {
+      this.hall.skyMat.uniforms.uTime.value = this.elapsed;
+      this.hall.skyMat.uniforms.uZenithColor.value.lerp(mood.skyZenith, slowDamp);
+      this.hall.skyMat.uniforms.uHorizonColor.value.lerp(mood.skyHorizon, slowDamp);
+      this.hall.skyMat.uniforms.uMoonColor.value.lerp(mood.moonColor, slowDamp);
+      this.hall.skyMat.uniforms.uNightFactor.value = THREE.MathUtils.lerp(
+        this.hall.skyMat.uniforms.uNightFactor.value,
+        mood.nightFactor,
+        slowDamp,
+      );
 
-    for (const fMat of this.hall.chandelierFlames) {
-      fMat.uniforms.uTime.value = this.elapsed;
-      fMat.uniforms.uIntensity.value = phase === "NIGHT" ? 0.72 : 1.15;
-    }
-    for (let i = 0; i < this.hall.brazierFlames.length; i++) {
-      const bf = this.hall.brazierFlames[i];
-      bf.uniforms.uTime.value = this.elapsed;
-      bf.uniforms.uOuterColor.value.lerp(mood.candleOuter, slowDamp);
-      const bl = this.hall.brazierLights[i];
-      if (bl) {
-        const bFlicker = 1 + Math.sin(this.elapsed * 8.1 + i * 2.1) * 0.09;
-        bl.intensity =
-          THREE.MathUtils.lerp(bl.intensity, mood.brazierIntensity, slowDamp) * bFlicker;
+      this.hall.windowGlassMat.emissive.lerp(mood.windowGlow, slowDamp);
+      this.hall.windowGlassMat.emissiveIntensity = THREE.MathUtils.lerp(
+        this.hall.windowGlassMat.emissiveIntensity,
+        mood.windowGlowIntensity,
+        slowDamp,
+      );
+
+      this.hall.godRayMat.uniforms.uTime.value = this.elapsed;
+      this.hall.godRayMat.uniforms.uColor.value.lerp(mood.godRayColor, slowDamp);
+      this.hall.godRayMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(
+        this.hall.godRayMat.uniforms.uOpacity.value,
+        mood.godRayOpacity,
+        slowDamp,
+      );
+
+      // Steady architectural chandelier & wall lantern illumination (no compounding flicker feedback loop!)
+      this.hall.chandelierGroup.rotation.z = Math.sin(this.elapsed * 0.32) * 0.004;
+      this.hall.chandelierGroup.rotation.x = Math.cos(this.elapsed * 0.25) * 0.003;
+      this.curChandelierBase = THREE.MathUtils.lerp(
+        this.curChandelierBase,
+        mood.chandelierIntensity,
+        slowDamp,
+      );
+      this.hall.chandelierLight.intensity = this.curChandelierBase;
+
+      this.curLanternBase = THREE.MathUtils.lerp(
+        this.curLanternBase,
+        mood.lanternIntensity,
+        slowDamp,
+      );
+      for (let i = 0; i < this.hall.lanternLights.length; i++) {
+        this.hall.lanternLights[i].intensity = this.curLanternBase;
       }
+
+      for (const wf of this.hall.wallCandelabraFlames) {
+        wf.uniforms.uTime.value = this.elapsed;
+        wf.uniforms.uOuterColor.value.lerp(mood.candleOuter, slowDamp);
+      }
+
+      // Central Crystal, Astrolabe Rings, Mist & Live-Pivoting Medieval Dagger
+      this.curCoreCol.lerp(targetCoreCol, slowDamp);
+      this.hall.coreHeartMat.color.copy(this.curCoreCol);
+      this.hall.coreHeartMat.emissive.copy(this.curCoreCol);
+      this.hall.coreHeartMat.emissiveIntensity = 0.92 + Math.sin(this.elapsed * 1.4) * 0.06;
+      this.coreLight.color.copy(this.curCoreCol);
+
+      this.curMistCol.lerp(mood.mistColor, slowDamp);
+      this.curMistOpacity = THREE.MathUtils.lerp(this.curMistOpacity, mood.mistOpacity, slowDamp);
+      this.hall.mistMat.uniforms.uTime.value = this.elapsed;
+      this.hall.mistMat.uniforms.uColor.value.copy(this.curMistCol);
+      this.hall.mistMat.uniforms.uOpacity.value = this.curMistOpacity;
+      this.particleMat.color.lerp(mood.particleColor, slowDamp);
+
+      this.hall.astrolabeOuterRing.rotation.z = this.elapsed * 0.05;
+      this.hall.astrolabeMidRing.rotation.z = -this.elapsed * 0.1;
+      this.hall.astrolabeInnerRing.rotation.z = this.elapsed * 0.18;
+
+      this.hall.coreGroup.position.y = 0.44 + Math.sin(this.elapsed * 1.8) * 0.036;
+      this.hall.coreCrystal.rotation.y = this.elapsed * 0.4;
+      this.hall.coreHeart.rotation.y = -this.elapsed * 0.78;
+      this.hall.coreGimbalA.rotation.z = this.elapsed * 0.55;
+      this.hall.coreGimbalA.rotation.y = this.elapsed * 0.3;
+      this.hall.coreGimbalB.rotation.z = -this.elapsed * 0.45;
+      this.hall.countdownMat.uniforms.uTime.value = this.elapsed;
     }
 
-    // 2. Central Crystal Relic, Astrolabe Rings & Floor Mist
-    this.curCoreCol.lerp(targetCoreCol, slowDamp);
-    this.hall.coreHeartMat.color.copy(this.curCoreCol);
-    this.hall.coreHeartMat.emissive.copy(this.curCoreCol);
-    this.hall.coreHeartMat.emissiveIntensity = 1.12 + Math.sin(this.elapsed * 2.6) * 0.18;
-    this.coreLight.color.copy(this.curCoreCol);
-
-    this.curMistCol.lerp(mood.mistColor, slowDamp);
-    this.curMistOpacity = THREE.MathUtils.lerp(this.curMistOpacity, mood.mistOpacity, slowDamp);
-    this.hall.mistMat.uniforms.uTime.value = this.elapsed;
-    this.hall.mistMat.uniforms.uColor.value.copy(this.curMistCol);
-    this.hall.mistMat.uniforms.uOpacity.value = this.curMistOpacity;
-    this.particleMat.color.lerp(mood.particleColor, slowDamp);
-
-    this.hall.astrolabeOuterRing.rotation.z = this.elapsed * 0.06;
-    this.hall.astrolabeMidRing.rotation.z = -this.elapsed * 0.12;
-    this.hall.astrolabeInnerRing.rotation.z = this.elapsed * 0.2;
-
-    this.hall.coreGroup.position.y = 0.48 + Math.sin(this.elapsed * 1.8) * 0.04;
-    this.hall.coreCrystal.rotation.y = this.elapsed * 0.4;
-    this.hall.coreHeart.rotation.y = -this.elapsed * 0.78;
-    this.hall.coreGimbalA.rotation.z = this.elapsed * 0.55;
-    this.hall.coreGimbalA.rotation.y = this.elapsed * 0.3;
-    this.hall.coreGimbalB.rotation.z = -this.elapsed * 0.45;
-    this.hall.countdownMat.uniforms.uTime.value = this.elapsed;
-
-    // 3. Living Cloaked Council Members: Breathing, Chair Pull, Speaker Gaze-Tracking, Candles & Smoke
+    // 2. Sculpted Council Busts: Gaze Tracking toward Speaker, Medieval Dagger Aim Rotation, Candles & Goblets
     const speakerRig =
       phase === "DAY_SPEECH" && this.state?.currentSpeakerSeat
         ? this.seatRigs.get(this.state.currentSpeakerSeat)
         : undefined;
     const aimedRig = this.state?.aimedSeat ? this.seatRigs.get(this.state.aimedSeat) : undefined;
-    const focusRig = speakerRig ?? aimedRig;
+    const focusRig = aimedRig ?? speakerRig;
+
+    if (this.hall && focusRig) {
+      const targetYaw = Math.atan2(focusRig.seatWorldPos.x, focusRig.seatWorldPos.z);
+      const diff = normalizeAngle(targetYaw - this.currentDaggerYaw);
+      this.currentDaggerYaw += diff * damp;
+      this.hall.daggerPivot.rotation.y = this.currentDaggerYaw;
+    }
 
     for (const rig of this.seatRigs.values()) {
-      // Smooth chair tuck-in / pull-out
       rig.currentChairPull = THREE.MathUtils.lerp(rig.currentChairPull, rig.targetChairPull, damp);
-      const rChair = 3.55 + rig.currentChairPull;
+      const rChair = 3.48 + rig.currentChairPull;
       rig.chairGroup.position.set(
         Math.cos(rig.seatAngle) * rChair,
-        -0.82,
+        SANCTUM_FLOOR_Y,
         Math.sin(rig.seatAngle) * rChair,
       );
 
-      // Subtle living idle breathing + lean forward when speaking
       rig.currentLean = THREE.MathUtils.lerp(rig.currentLean, rig.targetLean, damp);
-      const breath = Math.sin(this.elapsed * 1.7 + rig.seatNum * 1.37) * 0.014;
-      rig.torsoGroup.rotation.x = rig.currentLean + breath * 0.6;
-      rig.torsoGroup.scale.y = 1 + breath;
+      const subtleBreath = Math.sin(this.elapsed * 1.45 + rig.seatNum * 1.37) * 0.012;
+      rig.bustPivot.rotation.x = rig.currentLean + subtleBreath;
 
-      // Social gaze tracking: turn hooded head toward current speaker (or glance at aimed target)
-      if (focusRig && focusRig.seatNum !== rig.seatNum && rig.targetLean > -0.2) {
-        this.tmpVec2.subVectors(focusRig.chairWorldPos, rig.chairWorldPos);
+      // Turn sculpted classical bust smoothly toward the speaker or aimed target
+      const gazeRig = speakerRig ?? aimedRig;
+      if (gazeRig && gazeRig.seatNum !== rig.seatNum && rig.targetLean > -0.15) {
+        this.tmpVec2.subVectors(gazeRig.chairWorldPos, rig.chairWorldPos);
         const worldYawToTarget = Math.atan2(this.tmpVec2.x, this.tmpVec2.z);
         const relYaw = normalizeAngle(worldYawToTarget - rig.chairGroup.rotation.y);
-        const weight = speakerRig ? 0.88 : 0.42;
-        rig.targetHeadYaw = THREE.MathUtils.clamp(relYaw * weight, -0.82, 0.82);
+        const weight = speakerRig ? 0.85 : 0.45;
+        rig.targetHeadYaw = THREE.MathUtils.clamp(relYaw * weight, -0.78, 0.78);
       } else {
-        rig.targetHeadYaw = Math.sin(this.elapsed * 0.45 + rig.seatNum * 2.3) * 0.14;
+        rig.targetHeadYaw = Math.sin(this.elapsed * 0.4 + rig.seatNum * 2.1) * 0.12;
       }
       rig.currentHeadYaw = THREE.MathUtils.lerp(rig.currentHeadYaw, rig.targetHeadYaw, slowDamp);
-      rig.headGroup.rotation.y = rig.currentHeadYaw;
+      rig.bustPivot.rotation.y = rig.currentHeadYaw;
 
-      // Plaque tilt
+      // Goblet tips over smoothly when player is eliminated
+      rig.currentGobletTip = THREE.MathUtils.lerp(rig.currentGobletTip, rig.targetGobletTip, slowDamp);
+      rig.gobletGroup.rotation.z = rig.currentGobletTip;
+      rig.gobletGroup.position.y = rig.currentGobletTip > 0.2 ? 0.065 : 0.0;
+
       rig.currentPlaqueTilt = THREE.MathUtils.lerp(
         rig.currentPlaqueTilt,
         rig.targetPlaqueTilt,
@@ -1221,7 +1267,6 @@ export class RoundtableEngine {
       );
       rig.plaquePivot.rotation.x = rig.currentPlaqueTilt;
 
-      // Personal wax candle flame vs extinguished rising smoke wisp
       rig.currentFlameIntensity = THREE.MathUtils.lerp(
         rig.currentFlameIntensity,
         rig.targetFlameIntensity,
@@ -1245,10 +1290,10 @@ export class RoundtableEngine {
         rig.smokeMat.uniforms.uOpacity.value = rig.currentSmokeOpacity;
       }
 
-      rig.runeRing.rotation.z = this.elapsed * (rig.targetLean > 0.1 ? 0.9 : 0.25);
+      rig.runeRing.rotation.z = this.elapsed * (rig.targetLean > 0.08 ? 0.85 : 0.22);
     }
 
-    // 4. Volumetric Speaker Spotlight Cone
+    // 3. Volumetric Speaker Spotlight Cone
     const targetBeamOp = speakerRig ? 0.48 : 0;
     this.curBeamOpacity = THREE.MathUtils.lerp(this.curBeamOpacity, targetBeamOp, damp);
     if (speakerRig) {
@@ -1256,7 +1301,7 @@ export class RoundtableEngine {
     }
     this.beamMesh.visible = this.curBeamOpacity > 0.01;
     if (this.beamMesh.visible) {
-      this.beamMesh.position.set(this.curBeamPos.x, -0.82, this.curBeamPos.z);
+      this.beamMesh.position.set(this.curBeamPos.x, SANCTUM_FLOOR_Y, this.curBeamPos.z);
       this.beamMat.uniforms.uTime.value = this.elapsed;
       this.beamMat.uniforms.uOpacity.value = this.curBeamOpacity;
       this.speakerLight.position.set(this.curBeamPos.x, 2.35, this.curBeamPos.z);
@@ -1265,7 +1310,7 @@ export class RoundtableEngine {
       this.speakerLight.intensity = 0;
     }
 
-    // 5. Glowing 3D Aiming Energy Arc
+    // 4. Glowing 3D Aiming Energy Arc
     const targetAimOp = this.aimArcMesh ? 0.95 : 0;
     this.curAimOpacity = THREE.MathUtils.lerp(this.curAimOpacity, targetAimOp, damp);
     if (this.aimArcMesh) {
@@ -1273,24 +1318,23 @@ export class RoundtableEngine {
       this.aimArcMat.uniforms.uOpacity.value = this.curAimOpacity;
     }
 
-    // 6. Drifting Cathedral Dust / Arcane Sparks
+    // 5. Drifting Cathedral Dust Motes (subtle, elevated away from foreground lens)
     const posAttr = this.particlePoints.geometry.getAttribute("position") as THREE.BufferAttribute;
     const arr = posAttr.array as Float32Array;
     for (let i = 0; i < this.particleCount; i++) {
       const ix = i * 3;
       arr[ix + 1] += this.particleSpeeds[i] * dt;
-      arr[ix] += Math.sin(this.elapsed * 0.65 + this.particlePhases[i]) * 0.09 * dt;
-      arr[ix + 2] += Math.cos(this.elapsed * 0.55 + this.particlePhases[i]) * 0.09 * dt;
-      if (arr[ix + 1] > 5.8) {
-        arr[ix + 1] = -0.6;
+      arr[ix] += Math.sin(this.elapsed * 0.45 + this.particlePhases[i]) * 0.04 * dt;
+      arr[ix + 2] += Math.cos(this.elapsed * 0.38 + this.particlePhases[i]) * 0.04 * dt;
+      if (arr[ix + 1] > 5.6) {
+        arr[ix + 1] = 0.8;
       }
     }
     posAttr.needsUpdate = true;
 
-    // 7. Smooth Cinematic Camera Director (Seated POV <-> Elevated Overview)
+    // 6. Camera Director
     if (!this.isSeatedPOVActive() && !this.isDraggingCamera && phase === "LOBBY" && !this.state?.mySeat) {
-      // Gentle welcoming showcase orbit in LOBBY before sitting down
-      this.overviewAzimuth += dt * 0.06;
+      this.overviewAzimuth += dt * 0.055;
     }
     this.smoothParallax.lerp(this.pointerParallax, damp * 0.7);
     this.computeTargetCamera();
@@ -1299,7 +1343,7 @@ export class RoundtableEngine {
     this.currentFov = THREE.MathUtils.lerp(this.currentFov, this.targetFov, damp);
     this.applyCamera();
 
-    // 8. Render Frame
+    // 7. Render
     if (this.composer && this.quality === "ultra") {
       if (this.finishPass) {
         this.finishPass.uniforms.uTime.value = this.elapsed;
@@ -1310,7 +1354,7 @@ export class RoundtableEngine {
       this.renderer.render(this.scene, this.camera);
     }
 
-    // 9. Project crisp 3D-to-2D Floating Nameplates & Core Pill directly to DOM
+    // 8. Project crisp 3D-to-2D Floating Nameplates & Core Pill
     this.projectHudOverlays();
   };
 
@@ -1333,7 +1377,8 @@ export class RoundtableEngine {
       this.aimArcMesh.geometry.dispose();
     }
     this.seatsBuild?.dispose();
-    this.hall.dispose();
+    this.hall?.dispose();
+    this.hdriRenderTarget?.dispose();
 
     for (const g of this.disposableGeos) g.dispose();
     for (const m of this.disposableMats) m.dispose();

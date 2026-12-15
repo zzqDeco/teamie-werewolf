@@ -237,9 +237,9 @@ export function createFlameMaterial(): THREE.ShaderMaterial {
         vUv = uv;
         vec3 pos = position;
         float tip = smoothstep(0.0, 1.0, uv.y);
-        float swayX = sin(uTime * 6.8 + uSeed * 11.3 + uv.y * 4.0) * 0.024 * tip;
-        float swayZ = cos(uTime * 5.3 + uSeed * 7.7 + uv.y * 3.5) * 0.018 * tip;
-        float stretch = 1.0 + 0.08 * sin(uTime * 9.5 + uSeed * 5.1);
+        float swayX = sin(uTime * 2.4 + uSeed * 11.3 + uv.y * 2.5) * 0.011 * tip;
+        float swayZ = cos(uTime * 2.0 + uSeed * 7.7 + uv.y * 2.2) * 0.008 * tip;
+        float stretch = 1.0 + 0.024 * sin(uTime * 3.1 + uSeed * 5.1);
         pos.x += swayX;
         pos.z += swayZ;
         pos.y *= stretch;
@@ -254,12 +254,12 @@ export function createFlameMaterial(): THREE.ShaderMaterial {
 
       void main() {
         vec2 c = vec2(vUv.x - 0.5, vUv.y);
-        float tearWidth = mix(0.46, 0.04, pow(vUv.y, 1.25));
+        float tearWidth = mix(0.42, 0.04, pow(vUv.y, 1.25));
         float dist = abs(c.x) / max(tearWidth, 0.01);
-        float body = smoothstep(1.0, 0.15, dist) * smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-        float core = smoothstep(0.55, 0.0, dist) * smoothstep(0.08, 0.35, vUv.y) * smoothstep(0.75, 0.25, vUv.y);
-        vec3 col = mix(uOuterColor * 1.45, uInnerColor * 2.15, core) * uIntensity;
-        float alpha = body * uIntensity;
+        float body = smoothstep(1.0, 0.18, dist) * smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+        float core = smoothstep(0.52, 0.0, dist) * smoothstep(0.1, 0.36, vUv.y) * smoothstep(0.75, 0.28, vUv.y);
+        vec3 col = mix(uOuterColor * 1.05, uInnerColor * 1.38, core) * uIntensity;
+        float alpha = body * clamp(uIntensity, 0.0, 1.0);
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(col, alpha);
       }
@@ -275,8 +275,8 @@ export const CinematicFinishShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
-    uVignetteStrength: { value: 0.42 },
-    uGrainAmount: { value: 0.018 },
+    uVignetteStrength: { value: 0.22 },
+    uGrainAmount: { value: 0.0 },
     uEdgeTint: { value: new THREE.Color(0x0a090f) },
   },
   vertexShader: /* glsl */ `
@@ -494,13 +494,13 @@ export function createGodRayMaterial(): THREE.ShaderMaterial {
 
       void main() {
         vec3 V = normalize(vViewPos);
-        float edgeFade = pow(abs(dot(normalize(vNormalView), V)), 1.25);
-        float edgeSides = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
-        float lengthFade = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
-        float streaks = 0.72 + 0.28 * sin(vUv.x * 19.0 + uTime * 0.35) * cos(vUv.y * 6.0 - uTime * 0.22);
+        float edgeFade = pow(abs(dot(normalize(vNormalView), V)), 1.55);
+        float edgeSides = smoothstep(0.0, 0.32, vUv.x) * smoothstep(1.0, 0.68, vUv.x);
+        float lengthFade = smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
+        float streaks = 0.84 + 0.16 * sin(vUv.x * 16.0 + uTime * 0.22) * cos(vUv.y * 5.0 - uTime * 0.15);
         float alpha = edgeFade * edgeSides * lengthFade * streaks * uOpacity;
         if (alpha < 0.002) discard;
-        gl_FragColor = vec4(uColor * 1.15, alpha);
+        gl_FragColor = vec4(uColor * 0.95, alpha);
       }
     `,
   });

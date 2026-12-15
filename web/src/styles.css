@@ -994,6 +994,34 @@ input:focus-visible {
   cursor: grab;
 }
 
+.ww-3d-loading-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(12, 11, 20, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--line-gold);
+  color: var(--gold-bright);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+.ww-3d-loading-badge .ww-quality-dot {
+  background: var(--gold-bright);
+  box-shadow: 0 0 10px rgba(240, 213, 144, 0.9);
+}
+
 .ww-3d-overlay {
   position: absolute;
   inset: 0;

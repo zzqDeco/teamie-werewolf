@@ -48,6 +48,7 @@ export function Roundtable3D(props: Roundtable3DProps) {
 
   const [focusedSeat, setFocusedSeat] = useState<number | null>(null);
   const [hoveredSeat, setHoveredSeat] = useState<number | null>(null);
+  const [assetsReady, setAssetsReady] = useState<boolean>(false);
   const [webglFailed, setWebglFailed] = useState<boolean>(() => !isWebGLAvailable());
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -185,6 +186,7 @@ export function Roundtable3D(props: Roundtable3DProps) {
       const engine = new RoundtableEngine(host, initialSceneRef.current, {
         onSeatClick: (seatNum) => handleSeatRef.current(seatNum),
         onSeatHover: (seatNum) => setHoveredSeat(seatNum),
+        onAssetsReady: () => setAssetsReady(true),
         onContextLost: () => {
           setWebglFailed(true);
           onWebGLFallback?.();
@@ -263,6 +265,13 @@ export function Roundtable3D(props: Roundtable3DProps) {
     <div className="ww-3d-theater is-fullscreen">
       {/* 100% Full-Screen 3D Gothic Council Chamber WebGL Canvas */}
       <div ref={hostRef} className="ww-3d-canvas-host" />
+
+      {!assetsReady && (
+        <div className="ww-3d-loading-badge" role="status">
+          <span className="ww-quality-dot" aria-hidden="true" />
+          <span>正在加载高精度 3D 哥特圣殿模型…</span>
+        </div>
+      )}
 
       {/* 3D-to-2D Projected Crisp Floating Nameplates & Central Relic Readout */}
       <div className="ww-3d-overlay">
