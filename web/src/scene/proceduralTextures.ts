@@ -449,3 +449,407 @@ export function createEnamelCrestTexture(
   tex.anisotropy = 4;
   return tex;
 }
+
+/**
+ * Synthesizes seamless Gothic Cut-Stone Ashlar Wall PBR maps (albedo + roughness + bump)
+ * for the octagonal medieval council hall walls and stone piers.
+ */
+export function createStoneAshlarTextures(maxAnisotropy = 4): ProceduralTextureSet {
+  const size = 512;
+  const albedoCanvas = document.createElement("canvas");
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const ctx = albedoCanvas.getContext("2d")!;
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext("2d")!;
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext("2d")!;
+
+  // Dark mortar base
+  ctx.fillStyle = "#0f0e16";
+  ctx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = "rgb(210, 210, 210)";
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = "rgb(52, 52, 52)";
+  bCtx.fillRect(0, 0, size, size);
+
+  const rand = seededRand(77419);
+  const rows = 8;
+  const cols = 4;
+  const rowH = size / rows;
+  const colW = size / cols;
+  const gap = 4;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * (colW * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const x = c * colW + offset + gap * 0.5;
+      const y = r * rowH + gap * 0.5;
+      const w = colW - gap;
+      const h = rowH - gap;
+
+      const tone = 28 + Math.floor(rand() * 20);
+      const warmShift = Math.floor((rand() - 0.4) * 8);
+      ctx.fillStyle = `rgb(${tone + warmShift}, ${tone + 1}, ${tone + 10})`;
+      ctx.fillRect(x, y, w, h);
+
+      // Subtle chiseled top/left bevel highlight & bottom shadow
+      const g = ctx.createLinearGradient(x, y, x, y + h);
+      g.addColorStop(0, "rgba(255, 240, 215, 0.06)");
+      g.addColorStop(0.5, "rgba(0, 0, 0, 0)");
+      g.addColorStop(1, "rgba(0, 0, 0, 0.24)");
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, w, h);
+
+      const rv = 152 + Math.floor(rand() * 48);
+      rCtx.fillStyle = `rgb(${rv}, ${rv}, ${rv})`;
+      rCtx.fillRect(x, y, w, h);
+
+      const bv = 156 + Math.floor(rand() * 36);
+      bCtx.fillStyle = `rgb(${bv}, ${bv}, ${bv})`;
+      bCtx.fillRect(x, y, w, h);
+    }
+  }
+
+  // Stone micro-pitting & weathered grain
+  for (let i = 0; i < 2400; i++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const s = 1 + rand() * 3;
+    const bright = rand() > 0.5;
+    ctx.fillStyle = bright ? "rgba(220, 210, 235, 0.035)" : "rgba(6, 5, 10, 0.08)";
+    ctx.fillRect(px, py, s, s);
+    bCtx.fillStyle = bright ? "rgba(215, 215, 215, 0.16)" : "rgba(90, 90, 90, 0.2)";
+    bCtx.fillRect(px, py, s, s);
+  }
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 2);
+  map.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 2);
+  roughnessMap.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 2);
+  bumpMap.anisotropy = maxAnisotropy;
+
+  return {
+    map,
+    roughnessMap,
+    bumpMap,
+    dispose: () => {
+      map.dispose();
+      roughnessMap.dispose();
+      bumpMap.dispose();
+    },
+  };
+}
+
+/**
+ * Synthesizes seamless Gothic Slate Flagstone Floor PBR maps with subtle
+ * diamond brass-inlay accents and worn reflective sheen variation.
+ */
+export function createFlagstoneFloorTextures(maxAnisotropy = 4): ProceduralTextureSet {
+  const size = 512;
+  const albedoCanvas = document.createElement("canvas");
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const ctx = albedoCanvas.getContext("2d")!;
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext("2d")!;
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext("2d")!;
+
+  ctx.fillStyle = "#0c0b13";
+  ctx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = "rgb(185, 185, 185)";
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = "rgb(60, 60, 60)";
+  bCtx.fillRect(0, 0, size, size);
+
+  const rand = seededRand(51923);
+  const grid = 4;
+  const cell = size / grid;
+  const grout = 4;
+
+  for (let gy = 0; gy < grid; gy++) {
+    for (let gx = 0; gx < grid; gx++) {
+      const x = gx * cell + grout * 0.5;
+      const y = gy * cell + grout * 0.5;
+      const s = cell - grout;
+      const checker = (gx + gy) % 2 === 0;
+      const base = checker ? 24 : 33;
+      const jitter = Math.floor((rand() - 0.5) * 8);
+
+      ctx.fillStyle = `rgb(${base + jitter}, ${base + jitter - 1}, ${base + jitter + 9})`;
+      ctx.fillRect(x, y, s, s);
+
+      // Honed stone roughness varies by tile so firelight & moonlight shimmer unevenly
+      const rv = checker ? 96 + Math.floor(rand() * 34) : 124 + Math.floor(rand() * 38);
+      rCtx.fillStyle = `rgb(${rv}, ${rv}, ${rv})`;
+      rCtx.fillRect(x, y, s, s);
+
+      bCtx.fillStyle = "rgb(168, 168, 168)";
+      bCtx.fillRect(x, y, s, s);
+
+      // Tiny recessed brass diamond pin at tile corners
+      ctx.fillStyle = "rgba(186, 148, 78, 0.34)";
+      ctx.beginPath();
+      ctx.moveTo(x, y - 4);
+      ctx.lineTo(x + 4, y);
+      ctx.lineTo(x, y + 4);
+      ctx.lineTo(x - 4, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  for (let i = 0; i < 1600; i++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    ctx.fillStyle = rand() > 0.5 ? "rgba(255, 240, 210, 0.025)" : "rgba(0, 0, 0, 0.06)";
+    ctx.fillRect(px, py, 2 + rand() * 3, 2 + rand() * 3);
+  }
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(6, 6);
+  map.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(6, 6);
+  roughnessMap.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(6, 6);
+  bumpMap.anisotropy = maxAnisotropy;
+
+  return {
+    map,
+    roughnessMap,
+    bumpMap,
+    dispose: () => {
+      map.dispose();
+      roughnessMap.dispose();
+      bumpMap.dispose();
+    },
+  };
+}
+
+/**
+ * Synthesizes rich Aged Carved Walnut wood PBR maps for the gothic high-back chairs,
+ * table under-structure, and cathedral timber wainscoting.
+ */
+export function createCarvedWalnutTextures(maxAnisotropy = 4): ProceduralTextureSet {
+  const size = 256;
+  const albedoCanvas = document.createElement("canvas");
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const ctx = albedoCanvas.getContext("2d")!;
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext("2d")!;
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext("2d")!;
+
+  ctx.fillStyle = "#261813";
+  ctx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = "rgb(112, 112, 112)";
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = "rgb(128, 128, 128)";
+  bCtx.fillRect(0, 0, size, size);
+
+  const rand = seededRand(30811);
+  for (let x = 0; x < size; x++) {
+    const wave = Math.sin(x * 0.14) * 0.5 + 0.5;
+    const grain = Math.floor(wave * 18 + rand() * 14);
+    ctx.fillStyle = `rgb(${32 + grain}, ${20 + Math.floor(grain * 0.65)}, ${16 + Math.floor(grain * 0.45)})`;
+    ctx.fillRect(x, 0, 1, size);
+
+    const rv = 92 + Math.floor(wave * 38 + rand() * 24);
+    rCtx.fillStyle = `rgb(${rv}, ${rv}, ${rv})`;
+    rCtx.fillRect(x, 0, 1, size);
+
+    const bv = 112 + Math.floor(wave * 32 + rand() * 16);
+    bCtx.fillStyle = `rgb(${bv}, ${bv}, ${bv})`;
+    bCtx.fillRect(x, 0, 1, size);
+  }
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  return {
+    map,
+    roughnessMap,
+    bumpMap,
+    dispose: () => {
+      map.dispose();
+      roughnessMap.dispose();
+      bumpMap.dispose();
+    },
+  };
+}
+
+/**
+ * Synthesizes a tall Gothic Pointed-Arch Stained-Glass Cathedral Window texture
+ * featuring rose tracery, wrought-iron mullions, and jewel-toned leaded diamond panes.
+ */
+export function createStainedGlassWindowTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d")!;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Clip inside a gothic pointed arch silhouette
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(28, h - 20);
+  ctx.lineTo(28, 340);
+  ctx.quadraticCurveTo(28, 120, w / 2, 24);
+  ctx.quadraticCurveTo(w - 28, 120, w - 28, 340);
+  ctx.lineTo(w - 28, h - 20);
+  ctx.closePath();
+  ctx.clip();
+
+  // Translucent stained-glass luminosity gradient (backlit by moon / dawn)
+  const bg = ctx.createLinearGradient(0, 20, 0, h);
+  bg.addColorStop(0, "#7c88d6");
+  bg.addColorStop(0.28, "#58609e");
+  bg.addColorStop(0.55, "#424a7d");
+  bg.addColorStop(0.82, "#59486d");
+  bg.addColorStop(1, "#2d2642");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle amber / sapphire jewel diamond panes
+  const rand = seededRand(81421);
+  const step = 48;
+  for (let y = 0; y < h + step; y += step) {
+    for (let x = 0; x < w + step; x += step) {
+      const accent = rand();
+      ctx.fillStyle =
+        accent > 0.78
+          ? "rgba(235, 192, 108, 0.24)"
+          : accent > 0.5
+            ? "rgba(138, 152, 240, 0.18)"
+            : "rgba(176, 98, 134, 0.14)";
+      ctx.beginPath();
+      ctx.moveTo(x, y - step * 0.5);
+      ctx.lineTo(x + step * 0.5, y);
+      ctx.lineTo(x, y + step * 0.5);
+      ctx.lineTo(x - step * 0.5, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Diagonal lead-came lattice lines
+  ctx.strokeStyle = "rgba(12, 11, 20, 0.62)";
+  ctx.lineWidth = 3;
+  for (let i = -h; i < w + h; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + h, h);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(i, h);
+    ctx.lineTo(i + h, 0);
+    ctx.stroke();
+  }
+
+  // Rose medallion in upper gothic arch
+  const roseY = 235;
+  const roseR = 112;
+  const roseGrad = ctx.createRadialGradient(w / 2, roseY, 10, w / 2, roseY, roseR);
+  roseGrad.addColorStop(0, "rgba(255, 224, 156, 0.72)");
+  roseGrad.addColorStop(0.45, "rgba(154, 146, 240, 0.42)");
+  roseGrad.addColorStop(1, "rgba(20, 18, 34, 0.2)");
+  ctx.fillStyle = roseGrad;
+  ctx.beginPath();
+  ctx.arc(w / 2, roseY, roseR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#0f0d17";
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(w / 2, roseY, roseR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 8;
+  for (let p = 0; p < 8; p++) {
+    const a = (p * Math.PI * 2) / 8;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, roseY);
+    ctx.lineTo(w / 2 + Math.cos(a) * roseR, roseY + Math.sin(a) * roseR);
+    ctx.stroke();
+  }
+
+  // Heavy wrought-iron stone mullions & transoms
+  ctx.fillStyle = "#0e0c16";
+  ctx.fillRect(w / 2 - 9, 345, 18, h - 345);
+  ctx.fillRect(w * 0.27 - 6, 365, 12, h - 365);
+  ctx.fillRect(w * 0.73 - 6, 365, 12, h - 365);
+  ctx.fillRect(0, 365, w, 16);
+  ctx.fillRect(0, 620, w, 14);
+  ctx.fillRect(0, 845, w, 14);
+
+  ctx.restore();
+
+  // Outer carved stone arch frame
+  ctx.strokeStyle = "#161422";
+  ctx.lineWidth = 28;
+  ctx.beginPath();
+  ctx.moveTo(28, h - 10);
+  ctx.lineTo(28, 340);
+  ctx.quadraticCurveTo(28, 120, w / 2, 24);
+  ctx.quadraticCurveTo(w - 28, 120, w - 28, 340);
+  ctx.lineTo(w - 28, h - 10);
+  ctx.closePath();
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}

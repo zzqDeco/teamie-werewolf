@@ -11,16 +11,16 @@ import type { RoundtableArenaProps } from "../RoundtableArena";
 import type { SeatView } from "../types";
 import { RoundtableEngine } from "./RoundtableEngine";
 import type {
+  CameraPOVMode,
   RenderQuality,
   RoundtableSceneState,
   RoundtableSeatVisual,
-  SceneLayoutMode,
 } from "./RoundtableEngine";
 import { isWebGLAvailable } from "./webglDetect";
 
 export interface Roundtable3DProps extends RoundtableArenaProps {
   quality: RenderQuality;
-  layoutMode: SceneLayoutMode;
+  cameraMode: CameraPOVMode;
   onWebGLFallback?: () => void;
 }
 
@@ -42,7 +42,7 @@ export function Roundtable3D(props: Roundtable3DProps) {
     countdownPct,
     winner,
     quality,
-    layoutMode,
+    cameraMode,
     onWebGLFallback,
   } = props;
 
@@ -64,6 +64,10 @@ export function Roundtable3D(props: Roundtable3DProps) {
       const s = seats.find((item) => item.seat === effectiveTargetSeat);
       if (s) return s;
     }
+    if (hoveredSeat !== null) {
+      const s = seats.find((item) => item.seat === hoveredSeat);
+      if (s) return s;
+    }
     if (targetingMode === "none" && focusedSeat !== null) {
       const s = seats.find((item) => item.seat === focusedSeat);
       if (s) return s;
@@ -72,12 +76,8 @@ export function Roundtable3D(props: Roundtable3DProps) {
       const s = seats.find((item) => item.seat === currentSpeakerSeat);
       if (s) return s;
     }
-    if (mySeat !== undefined) {
-      const s = seats.find((item) => item.seat === mySeat);
-      if (s) return s;
-    }
-    return seats[0];
-  }, [effectiveTargetSeat, seats, targetingMode, focusedSeat, phase, currentSpeakerSeat, mySeat]);
+    return undefined;
+  }, [effectiveTargetSeat, hoveredSeat, seats, targetingMode, focusedSeat, phase, currentSpeakerSeat]);
 
   const handleSeatInteraction = useCallback(
     (seatNum: number) => {
@@ -143,6 +143,7 @@ export function Roundtable3D(props: Roundtable3DProps) {
     () => ({
       phase,
       totalSlots,
+      mySeat,
       seats: seatVisuals,
       currentSpeakerSeat,
       aimedSeat: targetingMode !== "none" ? effectiveTargetSeat : null,
@@ -151,12 +152,13 @@ export function Roundtable3D(props: Roundtable3DProps) {
       countdownPct,
       isUrgent,
       winner,
-      layoutMode,
+      cameraMode,
       quality,
     }),
     [
       phase,
       totalSlots,
+      mySeat,
       seatVisuals,
       currentSpeakerSeat,
       targetingMode,
@@ -166,12 +168,11 @@ export function Roundtable3D(props: Roundtable3DProps) {
       countdownPct,
       isUrgent,
       winner,
-      layoutMode,
+      cameraMode,
       quality,
     ],
   );
 
-  // Mount Three.js engine once
   const initialSceneRef = useRef(sceneState);
   initialSceneRef.current = sceneState;
 
@@ -202,7 +203,6 @@ export function Roundtable3D(props: Roundtable3DProps) {
     }
   }, [webglFailed, onWebGLFallback]);
 
-  // Push reactive game state updates to Three.js engine cleanly
   useEffect(() => {
     engineRef.current?.updateState(sceneState);
   }, [sceneState]);
@@ -213,7 +213,7 @@ export function Roundtable3D(props: Roundtable3DProps) {
       return winner === "GOOD" ? "好人获胜" : "狼人获胜";
     }
     if (targetingMode !== "none") {
-      return effectiveTargetSeat ? `锁定 ${effectiveTargetSeat}号` : "轻触瞄准";
+      return effectiveTargetSeat ? `锁定 ${effectiveTargetSeat}号` : "轻触席位瞄准";
     }
     if (phase === "DAY_SPEECH" && currentSpeakerSeat) {
       return `${currentSpeakerSeat}号陈词`;
@@ -251,7 +251,6 @@ export function Roundtable3D(props: Roundtable3DProps) {
     return parts.join(" · ");
   };
 
-  // Automatic seamless fallback to crisp 2D SVG Astrolabe when WebGL unavailable
   if (webglFailed) {
     return (
       <div className="ww-3d-fallback-wrap">
@@ -261,21 +260,13 @@ export function Roundtable3D(props: Roundtable3DProps) {
   }
 
   return (
-    <div
-      className={`ww-3d-theater ${
-        layoutMode === "panoramic" ? "is-panoramic" : "is-stacked"
-      }`}
-    >
-      {/* WebGL Canvas Host */}
+    <div className="ww-3d-theater is-fullscreen">
+      {/* 100% Full-Screen 3D Gothic Council Chamber WebGL Canvas */}
       <div ref={hostRef} className="ww-3d-canvas-host" />
 
-      {/* 3D-to-2D Projected Crisp HUD Overlay Layer */}
+      {/* 3D-to-2D Projected Crisp Floating Nameplates & Central Relic Readout */}
       <div className="ww-3d-overlay">
-        {/* Central Relic Countdown & Phase Pill */}
-        <div
-          ref={coreRef}
-          className={`ww-3d-core-pill ${isUrgent ? "is-urgent" : ""}`}
-        >
+        <div ref={coreRef} className={`ww-3d-core-pill ${isUrgent ? "is-urgent" : ""}`}>
           <span className="ww-core-icon">
             {phase === "NIGHT" ? (
               <MoonStarIcon className="ww-mini-svg" />
@@ -297,7 +288,6 @@ export function Roundtable3D(props: Roundtable3DProps) {
           <span className="ww-3d-core-cue">{centerCue}</span>
         </div>
 
-        {/* Crisp Projected Seat Nameplate Pills (zero blurry WebGL fonts + full a11y/test parity) */}
         {seatVisuals.map((item) => {
           const { seatNum, seat, interactive, isAimed, isInspected } = item;
           if (!seat) {
@@ -395,29 +385,25 @@ export function Roundtable3D(props: Roundtable3DProps) {
           );
         })}
 
-        {/* Subtle Orbit Camera Reset Pill */}
+        {/* Floating Subtle Camera Reset Pill */}
         <button
           type="button"
           className="ww-3d-reset-cam"
           onClick={() => engineRef.current?.resetCameraAngle()}
-          title="拖拽可环视圆桌，点击或双击重置镜头"
+          title="拖拽画面可环顾秘仪圣殿，双击或点此归位镜头"
         >
           回正视角
         </button>
-      </div>
 
-      {/* Floating Frosted Glass Spotlight Inspector Bar */}
-      {inspectedSeat && (
-        <div
-          className={`ww-inspector-bar ww-3d-inspector ${
-            layoutMode === "panoramic" ? "in-panoramic" : ""
-          }`}
-        >
-          <span className="ww-inspector-seat">{inspectedSeat.seat}号席</span>
-          <span className="ww-inspector-name">{inspectedSeat.displayName}</span>
-          <span className="ww-inspector-meta">{renderInspectorStatus(inspectedSeat)}</span>
-        </div>
-      )}
+        {/* Contextual Hover / Target Spotlight Pill (appears only when inspecting or aiming) */}
+        {inspectedSeat && (
+          <div className="ww-inspector-bar ww-3d-target-banner">
+            <span className="ww-inspector-seat">{inspectedSeat.seat}号席</span>
+            <span className="ww-inspector-name">{inspectedSeat.displayName}</span>
+            <span className="ww-inspector-meta">{renderInspectorStatus(inspectedSeat)}</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

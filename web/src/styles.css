@@ -239,6 +239,35 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
+.ww-pov-btn {
+  appearance: none;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-faint);
+  background: rgba(14, 13, 24, 0.55);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.ww-pov-btn.is-seated {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: rgba(212, 175, 99, 0.14);
+}
+
+.ww-pov-btn:hover {
+  border-color: var(--line-bright);
+  color: var(--gold-bright);
+}
+
 .ww-quality-btn {
   appearance: none;
   font-family: inherit;
@@ -405,18 +434,219 @@ input:focus-visible {
   background: linear-gradient(90deg, transparent, rgba(212, 175, 99, 0.26), transparent);
 }
 
-/* Stacked 3D Theater edge-to-edge full bleed */
+/* ==========================================================================
+   FULL-SCREEN 3D GOTHIC COUNCIL GAME EXPERIENCE (.ww-shell.is-3d)
+   100% Full-Bleed 3D World at EVERY width + Minimal Floating Diegetic HUD
+   ========================================================================== */
+
 .ww-shell.is-3d .ww-rule-top,
 .ww-shell.is-3d .ww-rule-bottom {
   display: none;
 }
 
-.ww-shell.is-3d:not(.is-3d-panoramic) .ww-board-region {
-  width: calc(100% + clamp(12px, 4cqi, 24px) * 2);
-  margin-inline: calc(clamp(12px, 4cqi, 24px) * -1);
+.ww-shell.is-3d .ww-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 22;
+  background: linear-gradient(180deg, rgba(7, 6, 13, 0.86) 0%, rgba(7, 6, 13, 0.34) 70%, rgba(7, 6, 13, 0) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 0;
+  box-shadow: none;
+  padding: 9px 14px 16px;
 }
 
-/* 2D Panoramic Mode (>=660px): Classic 2-Column Tabletop Grid */
+.ww-shell.is-3d .ww-workspace {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.ww-shell.is-3d .ww-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.ww-shell.is-3d .ww-board-region {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ww-shell.is-3d .ww-hud-column {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 44px 12px 44px;
+  gap: 10px;
+}
+
+.ww-shell.is-3d .ww-hero-region,
+.ww-shell.is-3d .ww-command-region {
+  order: 0;
+  pointer-events: auto;
+  background: linear-gradient(165deg, rgba(14, 12, 24, 0.68) 0%, rgba(8, 7, 15, 0.62) 100%);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  border: 1px solid rgba(212, 175, 99, 0.24);
+  border-radius: 12px;
+  padding: 9px 11px;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(240, 213, 144, 0.14);
+}
+
+/* Compact diegetic hero strip on narrow sidebars (<580px) so 70%+ stays open 3D cathedral */
+.ww-shell.is-3d .ww-hero-region {
+  gap: 6px;
+}
+
+.ww-shell.is-3d .ww-tarot-showcase {
+  gap: 10px;
+  padding: 0;
+}
+
+.ww-shell.is-3d .ww-card-3d-scene {
+  width: 50px;
+  height: 67px;
+  transform: rotate(-2.5deg);
+  transition: transform 0.22s ease;
+}
+
+.ww-shell.is-3d .ww-card-3d-scene:hover {
+  transform: rotate(0deg) translateY(-3px) scale(1.05);
+}
+
+.ww-shell.is-3d .ww-arcana-latin {
+  font-size: 9.5px;
+}
+
+.ww-shell.is-3d .ww-arcana-role {
+  font-size: 14.5px;
+}
+
+.ww-shell.is-3d .ww-arcana-intel {
+  font-size: 11px;
+  -webkit-line-clamp: 1;
+}
+
+.ww-shell.is-3d .ww-policy-ribbon {
+  padding: 4px 8px;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.ww-shell.is-3d .ww-policy-ribbon span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ww-shell.is-3d .ww-tarot-id,
+.ww-shell.is-3d .ww-ghost-chip {
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
+.ww-shell.is-3d .ww-command-region {
+  max-height: 44%;
+  overflow-y: auto;
+  gap: 8px;
+}
+
+.ww-shell.is-3d .ww-altar-pane {
+  gap: 7px;
+  padding: 0;
+}
+
+.ww-shell.is-3d .ww-altar-heading {
+  font-size: 13.5px;
+}
+
+.ww-wolf-drawer-toggle {
+  width: 100%;
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: 12px;
+  background: rgba(54, 15, 24, 0.65);
+  border-color: var(--crimson-line);
+  color: #ffb1bb;
+}
+
+.ww-shell.is-3d .ww-chronicle-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 22;
+  background: linear-gradient(0deg, rgba(8, 7, 14, 0.88) 0%, rgba(8, 7, 14, 0.62) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid rgba(212, 175, 99, 0.24);
+}
+
+.ww-shell.is-3d .ww-chronicle-trigger {
+  padding: 7px 14px;
+  font-size: 11.5px;
+}
+
+/* Wide 3D Game Layout (>=580px): Both diegetic docks tuck cleanly along the bottom corners!
+   Top & center ~78% of viewport stays 100% OPEN 3D Gothic Cathedral Hall! */
+@container ww-pane (min-width: 580px) {
+  .ww-shell.is-3d .ww-hud-column {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 50px 16px 46px;
+    gap: 14px;
+  }
+
+  .ww-shell.is-3d .ww-hero-region {
+    width: clamp(262px, 37%, 334px);
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .ww-shell.is-3d .ww-card-3d-scene {
+    width: 66px;
+    height: 88px;
+    transform: rotate(-3.5deg);
+  }
+
+  .ww-shell.is-3d .ww-arcana-role {
+    font-size: 16px;
+  }
+
+  .ww-shell.is-3d .ww-arcana-intel {
+    font-size: 11.5px;
+    -webkit-line-clamp: 2;
+  }
+
+  .ww-shell.is-3d .ww-command-region {
+    width: clamp(248px, 38%, 368px);
+    max-height: 62%;
+    padding: 11px 13px;
+  }
+}
+
+/* 2D Panoramic Mode (>=660px): Classic 2-Column Tabletop Grid when in 2D fallback mode */
 @container ww-pane (min-width: 660px) {
   .ww-shell:not(.is-3d) .ww-stage {
     display: grid;
@@ -444,55 +674,6 @@ input:focus-visible {
   .ww-shell:not(.is-3d) .ww-hero-region {
     padding-bottom: 14px;
     border-bottom: 1px solid var(--line-faint);
-  }
-
-  /* Plan A Panoramic 3D Sanctum (>=660px): Full-Bleed 3D Stage + Floating Frosted Obsidian Glass HUD Rail */
-  .ww-shell.is-3d .ww-stage {
-    position: relative;
-    display: block;
-    width: 100%;
-    height: 100%;
-    padding: 0;
-    overflow: hidden;
-  }
-
-  .ww-shell.is-3d .ww-board-region {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .ww-shell.is-3d .ww-hud-column {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    position: relative;
-    z-index: 6;
-    width: clamp(278px, 41%, 415px);
-    margin-left: auto;
-    height: 100%;
-    overflow-y: auto;
-    padding: 14px 18px 20px 8px;
-    pointer-events: auto;
-  }
-
-  .ww-shell.is-3d .ww-hero-region,
-  .ww-shell.is-3d .ww-command-region {
-    order: 0;
-    background: linear-gradient(165deg, rgba(17, 15, 28, 0.78) 0%, rgba(10, 9, 17, 0.72) 100%);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    border: 1px solid rgba(212, 175, 99, 0.24);
-    border-radius: 13px;
-    padding: 13px 14px;
-    box-shadow:
-      0 14px 36px rgba(0, 0, 0, 0.48),
-      inset 0 1px 0 rgba(240, 213, 144, 0.14);
   }
 }
 
@@ -789,17 +970,12 @@ input:focus-visible {
 .ww-3d-theater {
   position: relative;
   width: 100%;
+  height: 100%;
   overflow: hidden;
   user-select: none;
 }
 
-.ww-3d-theater.is-stacked {
-  height: clamp(290px, 86cqi, 420px);
-  border-top: 1px solid rgba(212, 175, 99, 0.14);
-  border-bottom: 1px solid rgba(212, 175, 99, 0.14);
-}
-
-.ww-3d-theater.is-panoramic {
+.ww-3d-theater.is-fullscreen {
   height: 100%;
 }
 
@@ -983,22 +1159,22 @@ input:focus-visible {
 /* Camera Orbit Reset Micro-Button */
 .ww-3d-reset-cam {
   position: absolute;
-  top: 10px;
-  left: 12px;
+  top: 50px;
+  right: 14px;
   pointer-events: auto;
   appearance: none;
   font-family: inherit;
   font-size: 10.5px;
   font-weight: 600;
   color: var(--text-muted);
-  background: rgba(12, 11, 20, 0.66);
+  background: rgba(12, 11, 20, 0.58);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(212, 175, 99, 0.22);
   border-radius: 999px;
   padding: 3px 9px;
   cursor: pointer;
-  opacity: 0.72;
+  opacity: 0.76;
   transition: opacity 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
@@ -1008,27 +1184,58 @@ input:focus-visible {
   color: var(--gold-bright);
 }
 
-/* Floating Frosted Obsidian Inspector Bar anchored over 3D Theater bottom */
-.ww-3d-inspector {
+/* Floating Contextual Target / Hover Spotlight Pill at upper center of 3D hall */
+.ww-inspector-bar.ww-3d-target-banner {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 10px;
-  width: auto;
-  max-width: none;
-  z-index: 5;
-  background: rgba(12, 11, 20, 0.78);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(212, 175, 99, 0.26);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: fit-content;
+  max-width: calc(100% - 170px);
+  z-index: 6;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  gap: 8px;
+  flex-wrap: nowrap;
+  background: rgba(12, 11, 20, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 175, 99, 0.34);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
-.ww-3d-inspector.in-panoramic {
-  left: 18px;
-  right: auto;
-  bottom: 16px;
-  width: min(440px, calc(56% - 28px));
+.ww-inspector-bar.ww-3d-target-banner .ww-inspector-meta {
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container ww-pane (max-width: 579px) {
+  .ww-shell.is-3d .ww-policy-ribbon span {
+    -webkit-line-clamp: 1;
+  }
+
+  .ww-3d-reset-cam {
+    top: 180px;
+    right: 12px;
+    z-index: 12;
+  }
+
+  .ww-inspector-bar.ww-3d-target-banner {
+    top: 179px;
+    left: 12px;
+    right: 84px;
+    transform: none;
+    width: auto;
+    max-width: calc(100% - 96px);
+    padding: 3px 9px;
+    font-size: 10.5px;
+    gap: 5px;
+  }
 }
 
 /* ==========================================================================

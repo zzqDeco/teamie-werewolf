@@ -19,6 +19,7 @@ import {
 } from "./icons";
 import { RoundtableArena } from "./RoundtableArena";
 import type { TargetingMode } from "./RoundtableArena";
+import type { CameraPOVMode } from "./scene/RoundtableEngine";
 import { isWebGLAvailable, prefersReducedMotion } from "./scene/webglDetect";
 import { ROLE_ARCANA, TAROT_BACK_IMAGE } from "./tarotArt";
 import type { Phase, PlayerView, Preset, Role, SeatView, VoteTallyRecord } from "./types";
@@ -163,9 +164,10 @@ export function App() {
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [chronicleOpen, setChronicleOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"events" | "votes">("events");
-  const [isPanoramic, setIsPanoramic] = useState(false);
   const [isSplitChronicle, setIsSplitChronicle] = useState(false);
   const [renderMode, setRenderMode] = useState<RenderMode>(() => getInitialRenderMode());
+  const [cameraMode, setCameraMode] = useState<CameraPOVMode>("seated");
+  const [wolfChatOpen, setWolfChatOpen] = useState(false);
   const webglSupported = useMemo(() => isWebGLAvailable(), []);
   const shellRef = useRef<HTMLElement | null>(null);
 
@@ -294,12 +296,11 @@ export function App() {
     }
   }, [view?.me.role, view?.phase]);
 
-  // Observe dynamic host pane width (280px..960px) for panoramic 3D stage & dual-ledger chronicle
+  // Observe dynamic host pane width (280px..960px) for dual-ledger chronicle
   useEffect(() => {
     const el = shellRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const update = (w: number) => {
-      setIsPanoramic(w >= 660);
       setIsSplitChronicle(w >= 700);
     };
     update(el.getBoundingClientRect().width);
@@ -568,7 +569,6 @@ export function App() {
         "ww-shell",
         phase === "NIGHT" ? "is-night" : phase === "GAME_OVER" ? "is-over" : "",
         use3D ? "is-3d" : "",
-        use3D && isPanoramic ? "is-3d-panoramic" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -656,6 +656,23 @@ export function App() {
         </span>
 
         <div className="ww-topbar-controls">
+          {use3D && (
+            <button
+              type="button"
+              className={`ww-pov-btn ${cameraMode === "seated" ? "is-seated" : ""}`}
+              onClick={() =>
+                setCameraMode((prev) => (prev === "seated" ? "overview" : "seated"))
+              }
+              title={
+                cameraMode === "seated"
+                  ? "当前为第一人称席位沉浸视角，点击切换上帝全景视角"
+                  : "当前为全景俯瞰视角，点击切回你的第一人称席位视角"
+              }
+            >
+              <span>{cameraMode === "seated" && me.seated ? "席位视角" : "全景俯瞰"}</span>
+            </button>
+          )}
+
           <button
             type="button"
             className={`ww-quality-btn mode-${renderMode}`}
@@ -677,17 +694,17 @@ export function App() {
         </div>
       </header>
 
-      {/* 2. Plan A Full-Bleed 3D Sanctum Workspace + Frosted Glass HUD Rail */}
+      {/* 2. Complete Full-Screen 3D Gothic Council Hall + Floating Diegetic Game HUD */}
       <div className="ww-workspace">
         <div className="ww-stage">
-          {/* Permanent Board Region (never unmounts when crossing 660px breakpoint) */}
+          {/* Permanent Board Region (100% Full-Screen 3D World when WebGL active; 2D SVG in 2D mode) */}
           <div className="ww-board-region">
             {use3D ? (
               <Suspense fallback={<RoundtableArena {...arenaProps} />}>
                 <LazyRoundtable3D
                   {...arenaProps}
                   quality={renderMode === "balanced" ? "balanced" : "ultra"}
-                  layoutMode={isPanoramic ? "panoramic" : "stacked"}
+                  cameraMode={cameraMode}
                   onWebGLFallback={handleWebGLFallback}
                 />
               </Suspense>
@@ -912,84 +929,105 @@ export function App() {
             {/* WEREWOLF SANCTUM */}
             {me.role === "WEREWOLF" && (
               <>
-                <div className="ww-wolf-sanctum">
-                  <div className="ww-altar-header">
-                    <span
-                      style={{
-                        fontSize: "11.5px",
-                        fontWeight: 700,
-                        color: "#ff9ca7",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "5px",
-                      }}
-                    >
-                      <WerewolfEmblem className="ww-mini-svg" />
-                      <span>血契暗频</span>
+                {use3D && (
+                  <button
+                    type="button"
+                    className={`ww-btn ww-wolf-drawer-toggle ${wolfChatOpen ? "ww-btn-active" : ""}`}
+                    onClick={() => setWolfChatOpen((v) => !v)}
+                  >
+                    <WerewolfEmblem className="ww-mini-svg" />
+                    <span>
+                      血契暗频 ({priv?.wolfChat?.length ?? 0})
+                      {priv?.wolfIntentions && Object.keys(priv.wolfIntentions).length > 0
+                        ? ` · ${Object.entries(priv.wolfIntentions)
+                            .map(([w, t]) => (Number(t) === 0 ? `${w}→空` : `${w}→${t}号`))
+                            .join(" ")}`
+                        : ""}
                     </span>
-                    {priv?.wolfIntentions &&
-                      Object.keys(priv.wolfIntentions).length > 0 && (
-                        <span style={{ fontSize: "10.5px", color: "#e8a8b0" }}>
-                          {Object.entries(priv.wolfIntentions)
-                            .map(([w, t]) =>
-                              Number(t) === 0 ? `${w}→空` : `${w}→${t}号`,
-                            )
-                            .join(" ")}
-                        </span>
-                      )}
-                  </div>
+                    <ChevronIcon open={wolfChatOpen} className="ww-mini-svg" />
+                  </button>
+                )}
 
-                  <div className="ww-wolf-stream" ref={wolfStreamRef}>
-                    {!priv?.wolfChat || priv.wolfChat.length === 0 ? (
-                      <span style={{ fontSize: "11px", color: "#d49ba2", opacity: 0.82 }}>
-                        暗频仅狼队友可见，先商议今夜袭击目标。
+                {(!use3D || wolfChatOpen) && (
+                  <div className="ww-wolf-sanctum">
+                    <div className="ww-altar-header">
+                      <span
+                        style={{
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          color: "#ff9ca7",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                        }}
+                      >
+                        <WerewolfEmblem className="ww-mini-svg" />
+                        <span>血契暗频</span>
                       </span>
-                    ) : (
-                      priv.wolfChat.map((c) => {
-                        const isMine = c.seat === me.seat;
-                        return (
-                          <div
-                            key={c.seq}
-                            className={`ww-chat-item ${isMine ? "mine" : ""}`}
-                          >
-                            <span className="ww-chat-meta">
-                              {c.seat}号 · {c.displayName}
-                            </span>
-                            <div className="ww-chat-bubble">{c.message}</div>
-                          </div>
-                        );
-                      })
+                      {priv?.wolfIntentions &&
+                        Object.keys(priv.wolfIntentions).length > 0 && (
+                          <span style={{ fontSize: "10.5px", color: "#e8a8b0" }}>
+                            {Object.entries(priv.wolfIntentions)
+                              .map(([w, t]) =>
+                                Number(t) === 0 ? `${w}→空` : `${w}→${t}号`,
+                              )
+                              .join(" ")}
+                          </span>
+                        )}
+                    </div>
+
+                    <div className="ww-wolf-stream" ref={wolfStreamRef}>
+                      {!priv?.wolfChat || priv.wolfChat.length === 0 ? (
+                        <span style={{ fontSize: "11px", color: "#d49ba2", opacity: 0.82 }}>
+                          暗频仅狼队友可见，先商议今夜袭击目标。
+                        </span>
+                      ) : (
+                        priv.wolfChat.map((c) => {
+                          const isMine = c.seat === me.seat;
+                          return (
+                            <div
+                              key={c.seq}
+                              className={`ww-chat-item ${isMine ? "mine" : ""}`}
+                            >
+                              <span className="ww-chat-meta">
+                                {c.seat}号 · {c.displayName}
+                              </span>
+                              <div className="ww-chat-bubble">{c.message}</div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {me.alive && (
+                      <form
+                        className="ww-btn-row"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const text = wolfDraft.trim();
+                          if (!text) return;
+                          setWolfDraft("");
+                          void runAction("wolf_chat", { message: text });
+                        }}
+                      >
+                        <input
+                          className="ww-input ww-flex-1"
+                          placeholder="发送暗频密语…"
+                          value={wolfDraft}
+                          maxLength={240}
+                          onChange={(e) => setWolfDraft(e.target.value)}
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy || !wolfDraft.trim()}
+                          className="ww-btn"
+                        >
+                          密语
+                        </button>
+                      </form>
                     )}
                   </div>
-
-                  {me.alive && (
-                    <form
-                      className="ww-btn-row"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const text = wolfDraft.trim();
-                        if (!text) return;
-                        setWolfDraft("");
-                        void runAction("wolf_chat", { message: text });
-                      }}
-                    >
-                      <input
-                        className="ww-input ww-flex-1"
-                        placeholder="发送暗频密语…"
-                        value={wolfDraft}
-                        maxLength={240}
-                        onChange={(e) => setWolfDraft(e.target.value)}
-                      />
-                      <button
-                        type="submit"
-                        disabled={busy || !wolfDraft.trim()}
-                        className="ww-btn"
-                      >
-                        密语
-                      </button>
-                    </form>
-                  )}
-                </div>
+                )}
 
                 {wolfCanAct && (
                   <div className="ww-action-pair">

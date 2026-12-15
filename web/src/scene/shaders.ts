@@ -393,3 +393,159 @@ export function createFoilTarotMaterial(texture: THREE.Texture): THREE.ShaderMat
     `,
   });
 }
+
+/**
+ * Exterior Cathedral Sky Dome visible behind the tall stained-glass arches.
+ * Renders a starry twilight/night sky with a luminous Full Moon / Blood Moon
+ * that smoothly transitions to golden dawn during daytime phases.
+ */
+export function createSkyDomeMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uZenithColor: { value: new THREE.Color(0x070918) },
+      uHorizonColor: { value: new THREE.Color(0x1f1d3a) },
+      uMoonColor: { value: new THREE.Color(0xdce4ff) },
+      uMoonDir: { value: new THREE.Vector3(0.0, 0.34, -0.94).normalize() },
+      uNightFactor: { value: 1.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldDir;
+      void main() {
+        vWorldDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uZenithColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uMoonColor;
+      uniform vec3 uMoonDir;
+      uniform float uNightFactor;
+      varying vec3 vWorldDir;
+
+      float hash3(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
+      void main() {
+        vec3 dir = normalize(vWorldDir);
+        float elev = clamp(dir.y * 0.85 + 0.18, 0.0, 1.0);
+        vec3 sky = mix(uHorizonColor, uZenithColor, pow(elev, 0.72));
+
+        // Subtle animated twinkling starfield during night / dusk
+        vec3 starCell = floor(dir * 145.0);
+        float starSeed = hash3(starCell);
+        float twinkle = 0.65 + 0.35 * sin(uTime * 2.1 + starSeed * 62.8);
+        float star = smoothstep(0.994, 0.9995, starSeed) * twinkle * smoothstep(0.02, 0.28, dir.y) * uNightFactor;
+        sky += vec3(0.9, 0.92, 1.0) * star * 1.4;
+
+        // Luminous Moon / Blood Moon / Dawn Sun disc + atmospheric corona
+        float cosTheta = max(dot(dir, normalize(uMoonDir)), 0.0);
+        float disc = smoothstep(0.9935, 0.9965, cosTheta);
+        float halo = pow(cosTheta, 18.0) * 0.62 + pow(cosTheta, 4.0) * 0.16;
+        sky += uMoonColor * (disc * 2.2 + halo);
+
+        gl_FragColor = vec4(sky, 1.0);
+      }
+    `,
+  });
+}
+
+/**
+ * Diagonal Volumetric Cathedral Window God-Ray Shafts pouring moonlight or
+ * warm dawn sunbeams across the council hall.
+ */
+export function createGodRayMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0x9fb2ff) },
+      uOpacity: { value: 0.22 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz;
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+
+      void main() {
+        vec3 V = normalize(vViewPos);
+        float edgeFade = pow(abs(dot(normalize(vNormalView), V)), 1.25);
+        float edgeSides = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
+        float lengthFade = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+        float streaks = 0.72 + 0.28 * sin(vUv.x * 19.0 + uTime * 0.35) * cos(vUv.y * 6.0 - uTime * 0.22);
+        float alpha = edgeFade * edgeSides * lengthFade * streaks * uOpacity;
+        if (alpha < 0.002) discard;
+        gl_FragColor = vec4(uColor * 1.15, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Subtle rising grey smoke ribbon curling upward from an eliminated player's extinguished candle.
+ */
+export function createSmokeWispMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uSeed: { value: 0 },
+      uOpacity: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uSeed;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        float drift = smoothstep(0.0, 1.0, uv.y);
+        pos.x += sin(uTime * 1.8 + uv.y * 5.0 + uSeed * 4.0) * 0.09 * drift;
+        pos.z += cos(uTime * 1.4 + uv.y * 4.2 + uSeed * 2.7) * 0.07 * drift;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec2 vUv;
+
+      void main() {
+        float xDist = abs(vUv.x - 0.5) * 2.0;
+        float ribbon = smoothstep(1.0, 0.1, xDist);
+        float fade = smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.25, vUv.y);
+        float curl = 0.65 + 0.35 * sin(vUv.y * 14.0 - uTime * 2.6);
+        float alpha = ribbon * fade * curl * uOpacity;
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(vec3(0.58, 0.56, 0.66), alpha);
+      }
+    `,
+  });
+}
