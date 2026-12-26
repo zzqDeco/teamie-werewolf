@@ -3,10 +3,13 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 
 import armchairUrl from "../assets/3d/armchair.glb";
+import brassCompassUrl from "../assets/3d/brass_compass.glb";
 import candleholdersUrl from "../assets/3d/candleholders.glb";
 import castleDoorUrl from "../assets/3d/castle_door.glb";
 import chandelierUrl from "../assets/3d/chandelier.glb";
-import councilBustUrl from "../assets/3d/council_bust.glb";
+import cloakJacquardArmUrl from "../assets/3d/cloak_jacquard_arm.webp";
+import cloakJacquardDiffUrl from "../assets/3d/cloak_jacquard_diff.webp";
+import cloakJacquardNorUrl from "../assets/3d/cloak_jacquard_nor.webp";
 import floorMosaicArmUrl from "../assets/3d/floor_mosaic_arm.webp";
 import floorMosaicDiffUrl from "../assets/3d/floor_mosaic_diff.webp";
 import floorMosaicNorUrl from "../assets/3d/floor_mosaic_nor.webp";
@@ -42,9 +45,10 @@ export interface SanctumAssetTemplates {
   castleDoor: THREE.Object3D;
   ornateMirror: THREE.Object3D;
   gothicStatue: THREE.Object3D;
-  councilBust: THREE.Object3D;
+  brassCompass: THREE.Object3D;
   wallSlates: ScannedPBRSet;
   floorMosaic: ScannedPBRSet;
+  cloakJacquard: ScannedPBRSet;
   envEquirect: THREE.DataTexture;
 }
 
@@ -151,13 +155,16 @@ export function loadSanctumAssets(maxAnisotropy = 4): Promise<SanctumAssetTempla
     loadGlb(castleDoorUrl),
     loadGlb(ornateMirrorUrl),
     loadGlb(gothicStatueUrl),
-    loadGlb(councilBustUrl),
+    loadGlb(brassCompassUrl),
     loadRepeatTexture(texLoader, wallSlatesDiffUrl, 3, 2, true, maxAnisotropy),
     loadRepeatTexture(texLoader, wallSlatesNorUrl, 3, 2, false, maxAnisotropy),
     loadRepeatTexture(texLoader, wallSlatesArmUrl, 3, 2, false, maxAnisotropy),
     loadRepeatTexture(texLoader, floorMosaicDiffUrl, 5, 5, true, maxAnisotropy),
     loadRepeatTexture(texLoader, floorMosaicNorUrl, 5, 5, false, maxAnisotropy),
     loadRepeatTexture(texLoader, floorMosaicArmUrl, 5, 5, false, maxAnisotropy),
+    loadRepeatTexture(texLoader, cloakJacquardDiffUrl, 4, 4, true, maxAnisotropy),
+    loadRepeatTexture(texLoader, cloakJacquardNorUrl, 4, 4, false, maxAnisotropy),
+    loadRepeatTexture(texLoader, cloakJacquardArmUrl, 4, 4, false, maxAnisotropy),
     rgbeLoader.loadAsync(sanctumEnvHdrUrl),
   ])
     .then(
@@ -173,13 +180,16 @@ export function loadSanctumAssets(maxAnisotropy = 4): Promise<SanctumAssetTempla
         castleDoorRaw,
         ornateMirrorRaw,
         gothicStatueRaw,
-        councilBustRaw,
+        brassCompassRaw,
         wallDiff,
         wallNor,
         wallArm,
         floorDiff,
         floorNor,
         floorArm,
+        cloakDiff,
+        cloakNor,
+        cloakArm,
         envEquirect,
       ]) => {
         envEquirect.mapping = THREE.EquirectangularReflectionMapping;
@@ -198,9 +208,10 @@ export function loadSanctumAssets(maxAnisotropy = 4): Promise<SanctumAssetTempla
           castleDoor: normalizeWholeAsset(castleDoorRaw, false),
           ornateMirror: normalizeWholeAsset(ornateMirrorRaw, false),
           gothicStatue: normalizeWholeAsset(gothicStatueRaw, false),
-          councilBust: normalizeWholeAsset(councilBustRaw, false),
+          brassCompass: normalizeWholeAsset(brassCompassRaw, false),
           wallSlates: { map: wallDiff, normalMap: wallNor, armMap: wallArm },
           floorMosaic: { map: floorDiff, normalMap: floorNor, armMap: floorArm },
+          cloakJacquard: { map: cloakDiff, normalMap: cloakNor, armMap: cloakArm },
           envEquirect,
         };
       },
