@@ -73,12 +73,8 @@ export function Roundtable3D(props: Roundtable3DProps) {
       const s = seats.find((item) => item.seat === focusedSeat);
       if (s) return s;
     }
-    if (phase === "DAY_SPEECH" && currentSpeakerSeat) {
-      const s = seats.find((item) => item.seat === currentSpeakerSeat);
-      if (s) return s;
-    }
     return undefined;
-  }, [effectiveTargetSeat, hoveredSeat, seats, targetingMode, focusedSeat, phase, currentSpeakerSeat]);
+  }, [effectiveTargetSeat, hoveredSeat, seats, targetingMode, focusedSeat]);
 
   const handleSeatInteraction = useCallback(
     (seatNum: number) => {

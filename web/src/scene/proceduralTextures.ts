@@ -853,3 +853,399 @@ export function createStainedGlassWindowTexture(): THREE.CanvasTexture {
   tex.anisotropy = 4;
   return tex;
 }
+
+/**
+ * Pure alpha-cutout antique-gold engraved Astrolabe Filigree overlay so the REAL
+ * 3D-scanned carved mahogany wood tabletop grain shines cleanly beneath!
+ */
+export function createGoldAstrolabeOverlayTexture(maxAnisotropy = 8): {
+  map: THREE.CanvasTexture;
+  dispose: () => void;
+} {
+  const size = 1024;
+  const cx = size / 2;
+  const cy = size / 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Ultra-subtle darkened velvet-walnut recessed ring vignette so gold engraving pops without hiding wood
+  const recess = ctx.createRadialGradient(cx, cy, 40, cx, cy, size * 0.49);
+  recess.addColorStop(0, "rgba(12, 9, 14, 0.46)");
+  recess.addColorStop(0.36, "rgba(14, 10, 14, 0.24)");
+  recess.addColorStop(0.75, "rgba(10, 8, 12, 0.14)");
+  recess.addColorStop(0.95, "rgba(10, 8, 12, 0.28)");
+  recess.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = recess;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.49, 0, Math.PI * 2);
+  ctx.fill();
+
+  const ring = (r: number, lw: number, alpha: number, dash: number[] = []) => {
+    ctx.save();
+    ctx.setLineDash(dash);
+    ctx.strokeStyle = `rgba(222, 186, 114, ${alpha})`;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  ring(478, 2.6, 0.62);
+  ring(464, 1.2, 0.34);
+  ring(432, 1.1, 0.22, [4, 7]);
+  ring(356, 1.8, 0.42);
+  ring(342, 1.0, 0.22);
+  ring(226, 1.4, 0.34);
+  ring(162, 1.8, 0.48);
+
+  // 72 fine precision degree notches
+  for (let i = 0; i < 72; i++) {
+    const a = (i * Math.PI * 2) / 72;
+    const major = i % 6 === 0;
+    const r0 = major ? 444 : 454;
+    const r1 = 476;
+    ctx.strokeStyle = major ? "rgba(232, 198, 124, 0.56)" : "rgba(212, 175, 99, 0.24)";
+    ctx.lineWidth = major ? 2.0 : 1.0;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+
+  // 12 compass rose meridians + delicate inscribed 6-point star
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI * 2) / 12 - Math.PI / 2;
+    ctx.strokeStyle = i % 3 === 0 ? "rgba(224, 188, 112, 0.28)" : "rgba(212, 175, 99, 0.13)";
+    ctx.lineWidth = i % 3 === 0 ? 1.4 : 0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 165, cy + Math.sin(a) * 165);
+    ctx.lineTo(cx + Math.cos(a) * 340, cy + Math.sin(a) * 340);
+    ctx.stroke();
+  }
+
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.beginPath();
+    for (let k = 0; k <= 3; k++) {
+      const a = -Math.PI / 2 + pass * (Math.PI / 3) + (k * Math.PI * 2) / 3;
+      const px = cx + Math.cos(a) * 224;
+      const py = cy + Math.sin(a) * 224;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = "rgba(212, 175, 99, 0.19)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = maxAnisotropy;
+  return {
+    map,
+    dispose: () => map.dispose(),
+  };
+}
+
+/**
+ * Synthesizes a 1024x1024 deep oxblood-crimson & obsidian-black Circular Gothic Tapestry Rug
+ * with antique gold-thread medallions, floral quatrefoil border, and woven textile bump map.
+ * Anchors the council table and chairs visually against the stone mosaic floor.
+ */
+export function createGothicCarpetTexture(maxAnisotropy = 8): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  dispose: () => void;
+} {
+  const size = 1024;
+  const cx = size / 2;
+  const cy = size / 2;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext("2d")!;
+
+  ctx.clearRect(0, 0, size, size);
+  bCtx.fillStyle = "rgb(128, 128, 128)";
+  bCtx.fillRect(0, 0, size, size);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 496, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Deep aristocratic burgundy-obsidian radial weave
+  const baseGrad = ctx.createRadialGradient(cx, cy, 60, cx, cy, 496);
+  baseGrad.addColorStop(0, "#241118");
+  baseGrad.addColorStop(0.58, "#2c131b");
+  baseGrad.addColorStop(0.84, "#1d0d14");
+  baseGrad.addColorStop(0.95, "#150a0f");
+  baseGrad.addColorStop(1, "#0b070a");
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle woven wool cross-hatch texture
+  const rand = seededRand(61209);
+  for (let i = 0; i < 6500; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 1 + rand() * 3;
+    ctx.fillStyle = rand() > 0.5 ? "rgba(255, 224, 190, 0.025)" : "rgba(0, 0, 0, 0.09)";
+    ctx.fillRect(x, y, w, 1.5);
+    const bv = rand() > 0.5 ? 156 : 98;
+    bCtx.fillStyle = `rgba(${bv}, ${bv}, ${bv}, 0.25)`;
+    bCtx.fillRect(x, y, w, 1.5);
+  }
+
+  // Concentric antique gold-thread tapestry borders
+  const borderRing = (r: number, lw: number, color: string) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    bCtx.strokeStyle = "rgba(182, 182, 182, 0.55)";
+    bCtx.lineWidth = lw + 1;
+    bCtx.beginPath();
+    bCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    bCtx.stroke();
+  };
+
+  borderRing(486, 6, "rgba(176, 138, 72, 0.48)");
+  borderRing(470, 2, "rgba(212, 175, 99, 0.36)");
+  borderRing(414, 3, "rgba(192, 152, 82, 0.45)");
+  borderRing(402, 1.5, "rgba(212, 175, 99, 0.25)");
+  borderRing(295, 2.5, "rgba(182, 144, 76, 0.3)");
+
+  // Repeating Baroque Gothic diamond & trefoil band between R=418 and R=466
+  const petals = 36;
+  for (let i = 0; i < petals; i++) {
+    const a = (i * Math.PI * 2) / petals;
+    const mx = cx + Math.cos(a) * 442;
+    const my = cy + Math.sin(a) * 442;
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(a);
+    ctx.strokeStyle = "rgba(205, 168, 96, 0.42)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(10, 0);
+    ctx.lineTo(0, 14);
+    ctx.lineTo(-10, 0);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(178, 138, 72, 0.28)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Soft outer rim dark edge wear so carpet settles naturally onto the stone floor
+  const rimShadow = ctx.createRadialGradient(cx, cy, 440, cx, cy, 496);
+  rimShadow.addColorStop(0, "rgba(0, 0, 0, 0)");
+  rimShadow.addColorStop(1, "rgba(5, 4, 8, 0.65)");
+  ctx.fillStyle = rimShadow;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.restore();
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.anisotropy = maxAnisotropy;
+
+  return {
+    map,
+    bumpMap,
+    dispose: () => {
+      map.dispose();
+      bumpMap.dispose();
+    },
+  };
+}
+
+/**
+ * Smooth exponential dark radial Ambient-Occlusion contact shadow texture placed beneath
+ * chairs, table pedestal, statues, and cabinets so every 3D asset feels genuinely grounded.
+ */
+export function createContactShadowTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const half = size / 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, "rgba(4, 3, 8, 0.82)");
+  grad.addColorStop(0.42, "rgba(4, 3, 8, 0.56)");
+  grad.addColorStop(0.75, "rgba(4, 3, 8, 0.18)");
+  grad.addColorStop(1, "rgba(4, 3, 8, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Generates an embossed Baroque Venetian Masquerade Mask texture with fine antique gold
+ * filigree scrollwork around the brow & cheekbones, subtle porcelain/metal grain, and dark eye rim shading.
+ */
+export function createVenetianMaskTexture(
+  baseHex: string,
+  filigreeHex: string,
+  seed: number,
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; dispose: () => void } {
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext("2d")!;
+
+  // Base aristocratic enamel / antique porcelain / brushed metal patina
+  const bg = ctx.createRadialGradient(size * 0.5, size * 0.44, 24, size * 0.5, size * 0.5, size * 0.58);
+  bg.addColorStop(0, baseHex);
+  bg.addColorStop(1, "#18151d");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = "rgb(128, 128, 128)";
+  bCtx.fillRect(0, 0, size, size);
+
+  // Micro antiqued texture grain / hairline Venetian porcelain craquelure
+  const rand = seededRand(seed * 7919 + 131);
+  for (let i = 0; i < 1200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    ctx.fillStyle = rand() > 0.5 ? "rgba(255, 246, 224, 0.035)" : "rgba(0, 0, 0, 0.06)";
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Deep shadow pools inside the two almond eye sockets (UV mapped around u=0.35 / 0.65, v=0.58 from bottom -> y=0.42 in canvas)
+  for (const ex of [size * 0.345, size * 0.655]) {
+    const ey = size * 0.43;
+    const eyeShadow = ctx.createRadialGradient(ex, ey, 4, ex, ey, 48);
+    eyeShadow.addColorStop(0, "rgba(4, 3, 7, 0.96)");
+    eyeShadow.addColorStop(0.55, "rgba(6, 5, 10, 0.72)");
+    eyeShadow.addColorStop(1, "rgba(6, 5, 10, 0)");
+    ctx.fillStyle = eyeShadow;
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 46, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Raised gilded baroque eyeliner rim framing each almond socket
+    ctx.strokeStyle = filigreeHex;
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 44, 22, ex < size * 0.5 ? -0.1 : 0.1, 0, Math.PI * 2);
+    ctx.stroke();
+
+    bCtx.strokeStyle = "rgb(218, 218, 218)";
+    bCtx.lineWidth = 5;
+    bCtx.beginPath();
+    bCtx.ellipse(ex, ey, 44, 22, ex < size * 0.5 ? -0.1 : 0.1, 0, Math.PI * 2);
+    bCtx.stroke();
+  }
+
+  // Symmetric Baroque Filigree Scrollwork across Forehead, Temples & Cheekbones
+  const drawScroll = (ctxTarget: CanvasRenderingContext2D, color: string, lw: number) => {
+    ctxTarget.strokeStyle = color;
+    ctxTarget.lineWidth = lw;
+    ctxTarget.lineCap = "round";
+
+    for (const side of [-1, 1]) {
+      // Sweeping brow filigree arch
+      ctxTarget.beginPath();
+      ctxTarget.moveTo(size * 0.5, size * 0.25);
+      ctxTarget.bezierCurveTo(
+        size * (0.5 + side * 0.12),
+        size * 0.2,
+        size * (0.5 + side * 0.28),
+        size * 0.26,
+        size * (0.5 + side * 0.36),
+        size * 0.36,
+      );
+      ctxTarget.stroke();
+
+      // Secondary temple curl
+      ctxTarget.beginPath();
+      ctxTarget.moveTo(size * (0.5 + side * 0.18), size * 0.32);
+      ctxTarget.quadraticCurveTo(
+        size * (0.5 + side * 0.34),
+        size * 0.32,
+        size * (0.5 + side * 0.39),
+        size * 0.44,
+      );
+      ctxTarget.stroke();
+
+      // Cheekbone filigree flourish
+      ctxTarget.beginPath();
+      ctxTarget.moveTo(size * (0.5 + side * 0.14), size * 0.57);
+      ctxTarget.bezierCurveTo(
+        size * (0.5 + side * 0.26),
+        size * 0.54,
+        size * (0.5 + side * 0.36),
+        size * 0.62,
+        size * (0.5 + side * 0.28),
+        size * 0.72,
+      );
+      ctxTarget.stroke();
+    }
+
+    // Forehead Gothic diamond emblem & nose-bridge center line
+    ctxTarget.beginPath();
+    ctxTarget.moveTo(size * 0.5, size * 0.16);
+    ctxTarget.lineTo(size * 0.528, size * 0.24);
+    ctxTarget.lineTo(size * 0.5, size * 0.32);
+    ctxTarget.lineTo(size * 0.472, size * 0.24);
+    ctxTarget.closePath();
+    ctxTarget.stroke();
+
+    ctxTarget.beginPath();
+    ctxTarget.moveTo(size * 0.5, size * 0.33);
+    ctxTarget.lineTo(size * 0.5, size * 0.56);
+    ctxTarget.stroke();
+  };
+
+  drawScroll(ctx, filigreeHex, 3.6);
+  drawScroll(bCtx, "rgb(212, 212, 212)", 4.6);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.anisotropy = 4;
+
+  return {
+    map,
+    bumpMap,
+    dispose: () => {
+      map.dispose();
+      bumpMap.dispose();
+    },
+  };
+}

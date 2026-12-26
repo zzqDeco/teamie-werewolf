@@ -107,12 +107,12 @@ export function createVolumetricBeamMaterial(): THREE.ShaderMaterial {
 
       void main() {
         vec3 V = normalize(vViewPos);
-        float edge = pow(abs(dot(normalize(vNormalView), V)), 1.65);
-        float verticalFade = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
-        float rays = 0.82 + 0.18 * sin(vUv.x * 37.699 + uTime * 1.4);
+        float edge = pow(abs(dot(normalize(vNormalView), V)), 2.5);
+        float verticalFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.16, vUv.y);
+        float rays = 0.88 + 0.12 * sin(vUv.x * 25.132 + uTime * 0.9);
         float alpha = edge * verticalFade * rays * uOpacity;
         if (alpha < 0.002) discard;
-        gl_FragColor = vec4(uColor * 1.35, alpha);
+        gl_FragColor = vec4(uColor * 0.78, alpha);
       }
     `,
   });
@@ -192,21 +192,21 @@ export function createCountdownArcMaterial(): THREE.ShaderMaterial {
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
-        float ringMask = smoothstep(0.82, 0.855, r) * smoothstep(0.99, 0.955, r);
+        float ringMask = smoothstep(0.905, 0.925, r) * smoothstep(0.975, 0.955, r);
         if (ringMask < 0.005) discard;
 
         // Clockwise from 12 o'clock (-Y in local plane UV)
         float angle = atan(p.x, p.y);
         float normAngle = fract(angle / TWO_PI);
 
-        float trackAlpha = 0.16;
+        float trackAlpha = 0.14;
         float isFilled = step(normAngle, uProgress);
         float tipDist = abs(normAngle - uProgress);
-        float tipGlow = exp(-tipDist * 42.0) * step(0.01, uProgress);
+        float tipGlow = exp(-tipDist * 48.0) * step(0.01, uProgress);
 
-        float shimmer = 0.92 + 0.08 * sin(uTime * 3.0 + normAngle * 18.0);
-        vec3 col = uColor * (isFilled * 1.45 * shimmer + tipGlow * 1.7 + trackAlpha * 0.55);
-        float alpha = ringMask * uOpacity * max(trackAlpha, isFilled * 0.95 + tipGlow);
+        float shimmer = 0.94 + 0.06 * sin(uTime * 2.2 + normAngle * 12.0);
+        vec3 col = uColor * (isFilled * 1.02 * shimmer + tipGlow * 1.25 + trackAlpha * 0.45);
+        float alpha = ringMask * uOpacity * max(trackAlpha, isFilled * 0.78 + tipGlow * 0.85);
         gl_FragColor = vec4(col, alpha);
       }
     `,

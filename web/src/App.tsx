@@ -283,10 +283,18 @@ export function App() {
     return () => window.clearInterval(id);
   }, [view?.phaseDeadlineMs, view?.phaseTimeoutSec]);
 
-  // Reset local manual seat aim when phase or round shifts
+  // Reset local manual seat aim & stale feedback toast whenever phase or round shifts
   useEffect(() => {
     setSelectedSeat(null);
+    setFeedback(null);
   }, [view?.phase, view?.round, view?.private?.hunterCanShoot]);
+
+  // Auto-dismiss transient non-error feedback toasts so they never linger over the 3D scene
+  useEffect(() => {
+    if (!feedback || feedback.isErr) return;
+    const id = window.setTimeout(() => setFeedback(null), 4200);
+    return () => window.clearTimeout(id);
+  }, [feedback]);
 
   // Reset card concealment & zoom overlay when returning to lobby or losing dealt card
   useEffect(() => {
@@ -543,6 +551,21 @@ export function App() {
 
   const use3D = webglSupported && renderMode !== "2d";
 
+  const displayPolicyText = (() => {
+    if (phase === "LOBBY") return "大厅集结 · 群聊自由交流";
+    if (phase === "NIGHT") return "暗夜闭眼 · 群聊静默";
+    if (phase === "DAY_ANNOUNCE") return "破晓宣告 · 静候开麦";
+    if (phase === "DAY_SPEECH") {
+      if (isMyMic) return "轮到你持麦 · 请在群聊发言";
+      return view.speech?.currentSpeakerSeat
+        ? `单人麦序 · 静候 ${view.speech.currentSpeakerSeat}号陈词`
+        : "单人麦序发言中";
+    }
+    if (phase === "DAY_VOTE") return "火漆暗票 · 群聊静默";
+    if (phase === "GAME_OVER") return "终局复盘 · 群聊已开放";
+    return publicChatPolicy.reason;
+  })();
+
   const arenaProps = {
     phase,
     targetPlayers,
@@ -688,7 +711,7 @@ export function App() {
             <span>{RENDER_MODE_LABELS[renderMode]}</span>
           </button>
 
-          <span className="ww-preset-tag">
+          <span className={`ww-preset-tag ${phase !== "LOBBY" ? "ww-hide-in-3d-game" : ""}`}>
             {preset === "9p" ? "IX · 猎人局" : "VI · 标准局"}
           </span>
         </div>
@@ -798,20 +821,21 @@ export function App() {
             </div>
           </section>
 
-          {/* Public Chat Discipline Ribbon (Zero System Emojis) */}
+          {/* Public Chat Discipline Ribbon (Zero System Emojis, Clean Game Copy in 3D) */}
           <section
             className={`ww-policy-ribbon ${
               !publicChatPolicy.allowed ? "locked" : isMyMic ? "my-mic" : ""
             }`}
+            title={publicChatPolicy.reason}
           >
             {!publicChatPolicy.allowed ? (
-              <MuteLockIcon className="ww-mini-svg" style={{ marginTop: 2 }} />
+              <MuteLockIcon className="ww-mini-svg" style={{ marginTop: 1 }} />
             ) : isMyMic ? (
-              <MicCrestIcon className="ww-mini-svg" style={{ marginTop: 2 }} />
+              <MicCrestIcon className="ww-mini-svg" style={{ marginTop: 1 }} />
             ) : (
-              <ScaleOrderIcon className="ww-mini-svg" style={{ marginTop: 2 }} />
+              <ScaleOrderIcon className="ww-mini-svg" style={{ marginTop: 1 }} />
             )}
-            <span>{publicChatPolicy.reason}</span>
+            <span>{displayPolicyText}</span>
           </section>
 
           {/* Feedback Toast */}
@@ -1344,11 +1368,11 @@ export function App() {
                   群聊陈词完毕 · 交麦
                 </button>
               </>
-            ) : (
+            ) : !use3D ? (
               <div className="ww-sub-strip">
                 当前由 <b>{view.speech.currentSpeakerSeat}号</b> 在左侧群聊陈词，请待其交麦。
               </div>
-            )}
+            ) : null}
           </section>
         )}
 
